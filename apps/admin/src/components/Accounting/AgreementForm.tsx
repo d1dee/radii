@@ -4,9 +4,10 @@ import {
     Checkbox,
     Group,
     Modal,
+    NumberInput,
     Select,
     Stack,
-    TextInput,
+    Text,
 } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { useEffect, useState } from 'react';
@@ -121,20 +122,22 @@ export function AgreementForm({
         <Modal
             opened
             onClose={() => !busy && onClose()}
-            title='Add commission agreement'
+            title={
+                <Stack gap={4}>
+                    <Text inherit>Add commission agreement</Text>
+                    <Text size='sm' c='dimmed'>
+                        Replaces the scope's prior agreement from its start time,
+                        without changing past earnings. Service-account agreements
+                        override NAS agreements. Set 0% to stop future commission.
+                    </Text>
+                </Stack>
+            }
             size='lg'
             closeOnClickOutside={!busy}
             closeOnEscape={!busy}
         >
             <form onSubmit={submit}>
                 <Stack>
-                    <Alert color='orange'>
-                        This adds a new effective version, never rewrites past
-                        earnings, and supersedes any prior agent for this scope
-                        from its start time. A service-account agreement takes
-                        precedence over its NAS agreement. Use 0% to stop future
-                        commission for a scope.
-                    </Alert>
                     {error && (
                         <Alert color='red' role='alert'>
                             {error}
@@ -186,7 +189,7 @@ export function AgreementForm({
                         disabled={busy || loading || !!loadError}
                         nothingFoundMessage='No owned scopes match.'
                     />
-                    <TextInput
+                    <NumberInput
                         pb='xs'
                         label='Commission percentage'
                         required
@@ -194,8 +197,14 @@ export function AgreementForm({
                         description='Percentage of gross confirmed collections, 0 to 100. Up to 2 decimal places.'
                         descriptionProps={{ mb: 'xs' }}
                         value={rate}
-                        onChange={(event) => setRate(event.currentTarget.value)}
-                        maxLength={6}
+                        onChange={(value) => setRate(String(value))}
+                        suffix='%'
+                        decimalScale={2}
+                        fixedDecimalScale
+                        min={0}
+                        max={100}
+                        allowNegative={false}
+                        hideControls
                         disabled={busy}
                     />
                     <Checkbox

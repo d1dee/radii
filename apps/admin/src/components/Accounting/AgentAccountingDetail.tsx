@@ -38,6 +38,7 @@ import {
     Text,
     Title,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { useEffect, useState } from 'react';
 import {
     MdCheck,
@@ -115,9 +116,6 @@ export function AgentAccountingDetail({
     }, [id]);
     const [auditId, setAuditId] = useState<string | null>(null);
     const [journal, setJournal] = useState<AgentJournal | null>(null);
-    const [agreement, setAgreement] = useState<AgentAgreementDetail | null>(
-        null,
-    );
     const [portalDialogOpen, setPortalDialogOpen] = useState(false);
     const [linkAccountRequest, setLinkAccountRequest] = useState(0);
     const [notice, setNotice] = useState('');
@@ -131,7 +129,6 @@ export function AgentAccountingDetail({
         !!action ||
         !!auditId ||
         !!journal ||
-        !!agreement ||
         portalDialogOpen;
     useEffect(() => {
         let cancelled = false;
@@ -627,6 +624,7 @@ export function AgentAccountingDetail({
                                             'Scope',
                                             'Assigned to',
                                             'Commission',
+                                            'Status',
                                             'Effective From',
                                             'Recorded',
                                             'Recorded By',
@@ -638,84 +636,149 @@ export function AgentAccountingDetail({
                                         label='Agreements table'
                                     >
                                         {data.agreements.items.map(
-                                            (agreement, index) => (
-                                                <AccountingRow
-                                                    key={agreement.id}
-                                                    label='View commission agreement'
-                                                    onOpen={() =>
-                                                        setAgreement(agreement)
-                                                    }
-                                                >
-                                                    <Table.Td>
-                                                        {tableRowNumber(
-                                                            agreementPage,
-                                                            10,
-                                                            index,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {agreement.scopeType ===
-                                                        'nas'
-                                                            ? 'NAS device'
-                                                            : 'Service account'}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        <Stack gap={2}>
-                                                            <Text size='sm'>
-                                                                {agreement.scopeLabel ||
-                                                                    'Scope no longer available'}
-                                                            </Text>
-                                                            {agreement.scopeDetail && (
-                                                                <Text
-                                                                    size='xs'
-                                                                    c='dimmed'
-                                                                >
-                                                                    {
-                                                                        agreement.scopeDetail
-                                                                    }
-                                                                </Text>
+                                            (agreement, index) => {
+                                                const scheduled =
+                                                    new Date(
+                                                        agreement.effectiveFrom,
+                                                    ).getTime() > Date.now();
+                                                const overridden =
+                                                    !agreement.isCurrent &&
+                                                    !scheduled;
+                                                const status =
+                                                    agreement.isCurrent
+                                                        ? agreement.rateBps ===
+                                                          0
+                                                            ? 'Stopped'
+                                                            : 'Current'
+                                                        : scheduled
+                                                          ? 'Scheduled'
+                                                          : 'Overridden';
+                                                return (
+                                                    <Table.Tr
+                                                        key={agreement.id}
+                                                        style={{
+                                                            opacity: overridden
+                                                                ? 0.75
+                                                                : undefined,
+                                                        }}
+                                                    >
+                                                        <Table.Td>
+                                                            {tableRowNumber(
+                                                                agreementPage,
+                                                                10,
+                                                                index,
                                                             )}
-                                                        </Stack>
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {(
-                                                            agreement.rateBps /
-                                                            100
-                                                        ).toFixed(2)}
-                                                        %
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {formatDateTime(
-                                                            agreement.effectiveFrom,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {formatDateTime(
-                                                            agreement.createdAt,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        <Stack gap={2}>
-                                                            <Text size='sm'>
-                                                                {agreement.actorName ||
-                                                                    agreement.actorEmail ||
-                                                                    'Administrator no longer available'}
-                                                            </Text>
-                                                            {agreement.actorName &&
-                                                                agreement.actorEmail && (
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            <Stack gap={2}>
+                                                                <Text size='sm'>
+                                                                    {agreement.scopeType ===
+                                                                    'nas'
+                                                                        ? 'NAS device'
+                                                                        : 'Service account'}
+                                                                </Text>
+                                                                {agreement.scopeType ===
+                                                                    'service_account' && (
+                                                                    <Text
+                                                                        size='xs'
+                                                                        c='dimmed'
+                                                                    >
+                                                                        Takes
+                                                                        precedence
+                                                                        over NAS
+                                                                        rates
+                                                                    </Text>
+                                                                )}
+                                                            </Stack>
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            <Stack gap={2}>
+                                                                <Text size='sm'>
+                                                                    {agreement.scopeLabel ||
+                                                                        'Scope no longer available'}
+                                                                </Text>
+                                                                {agreement.scopeDetail && (
                                                                     <Text
                                                                         size='xs'
                                                                         c='dimmed'
                                                                     >
                                                                         {
-                                                                            agreement.actorEmail
+                                                                            agreement.scopeDetail
                                                                         }
                                                                     </Text>
                                                                 )}
-                                                        </Stack>
-                                                    </Table.Td>
-                                                </AccountingRow>
-                                            ),
+                                                            </Stack>
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            {(
+                                                                agreement.rateBps /
+                                                                100
+                                                            ).toFixed(2)}
+                                                            %
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            <Stack gap={2}>
+                                                                <Badge
+                                                                    color={
+                                                                        status ===
+                                                                        'Current'
+                                                                            ? 'green'
+                                                                            : status ===
+                                                                                'Scheduled'
+                                                                              ? 'blue'
+                                                                              : 'gray'
+                                                                    }
+                                                                >
+                                                                    {status}
+                                                                </Badge>
+                                                                {agreement.effectiveTo && (
+                                                                    <Text
+                                                                        size='xs'
+                                                                        c='dimmed'
+                                                                    >
+                                                                        {overridden
+                                                                            ? 'Ended'
+                                                                            : 'Ends'}{' '}
+                                                                        {formatDateTime(
+                                                                            agreement.effectiveTo,
+                                                                        )}
+                                                                    </Text>
+                                                                )}
+                                                            </Stack>
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            {formatDateTime(
+                                                                agreement.effectiveFrom,
+                                                            )}
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            {formatDateTime(
+                                                                agreement.createdAt,
+                                                            )}
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            <Stack gap={2}>
+                                                                <Text size='sm'>
+                                                                    {agreement.actorName ||
+                                                                        agreement.actorEmail ||
+                                                                        'Administrator no longer available'}
+                                                                </Text>
+                                                                {agreement.actorName &&
+                                                                    agreement.actorEmail && (
+                                                                        <Text
+                                                                            size='xs'
+                                                                            c='dimmed'
+                                                                        >
+                                                                            {
+                                                                                agreement.actorEmail
+                                                                            }
+                                                                        </Text>
+                                                                    )}
+                                                            </Stack>
+                                                        </Table.Td>
+                                                    </Table.Tr>
+                                                );
+                                            },
                                         )}
                                     </AccountingTable>
                                 </Stack>
@@ -925,9 +988,13 @@ export function AgentAccountingDetail({
                         onSaved={() => {
                             setAddingAgreement(false);
                             setAgreementPage(1);
-                            refresh(
-                                'Prospective agreement added. Historical earnings are unchanged.',
-                            );
+                            refresh();
+                            notifications.show({
+                                color: 'green',
+                                title: 'Commission agreement added',
+                                message:
+                                    'Prospective agreement added. Historical earnings are unchanged.',
+                            });
                         }}
                     />
                 )}
@@ -1170,59 +1237,6 @@ export function AgentAccountingDetail({
                                     </Text>
                                 ) : null,
                             )}
-                        </Stack>
-                    </Modal>
-                )}
-                {agreement && (
-                    <Modal
-                        opened
-                        onClose={() => setAgreement(null)}
-                        title='Commission agreement'
-                        size='lg'
-                    >
-                        <Stack>
-                            <Text fw={600}>
-                                {(agreement.rateBps / 100).toFixed(2)}% of
-                                confirmed gross collections
-                            </Text>
-                            <Text size='sm'>
-                                Scope:{' '}
-                                {agreement.scopeType === 'nas'
-                                    ? 'NAS device'
-                                    : 'Service account'}
-                            </Text>
-                            <Text size='sm'>
-                                {agreement.scopeLabel ||
-                                    'Scope no longer available'}
-                            </Text>
-                            {agreement.scopeDetail && (
-                                <Text size='sm' c='dimmed'>
-                                    {agreement.scopeDetail}
-                                </Text>
-                            )}
-                            <Text size='sm'>
-                                Effective from{' '}
-                                {formatDateTime(agreement.effectiveFrom)}
-                            </Text>
-                            <Text size='sm'>
-                                Recorded {formatDateTime(agreement.createdAt)}
-                            </Text>
-                            <Text size='sm'>
-                                Recorded by:{' '}
-                                {agreement.actorName ||
-                                    agreement.actorEmail ||
-                                    'Administrator no longer available'}
-                            </Text>
-                            {agreement.actorName && agreement.actorEmail && (
-                                <Text size='sm' c='dimmed'>
-                                    {agreement.actorEmail}
-                                </Text>
-                            )}
-                            <Alert color='blue'>
-                                This rate version is immutable. Add a new
-                                agreement to change future commission without
-                                rewriting historical earnings.
-                            </Alert>
                         </Stack>
                     </Modal>
                 )}

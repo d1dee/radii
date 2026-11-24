@@ -1,6 +1,6 @@
 import { TABLE_PAGE_SIZES } from '@radii/shared';
-import { and, count, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
-import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
+import { and, count, desc, eq, getTableColumns, gt, inArray, lte, min, notExists, sql, type SQL } from 'drizzle-orm';
+import { alias, type AnyPgColumn, type PgTable } from 'drizzle-orm/pg-core';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db } from '../db';
@@ -124,8 +124,20 @@ app.get('/:agentId/agreements', async c => {
     const where = and(eq(commissionAgreements.tenantAdminId, tenant), eq(commissionAgreements.agentId, agentId));
     const [total] = await db.select({ value: count() }).from(commissionAgreements).where(where);
     const agreements = db.select().from(commissionAgreements).where(where).orderBy(desc(commissionAgreements.effectiveFrom), desc(commissionAgreements.id)).limit(perPage).offset((page - 1) * perPage).as('agreements');
+    const newer = alias(commissionAgreements, 'newer');
+    // Scope successors span all agents and pages; keep correlated columns qualified.
+    const sameTargetSuccessor = and(
+        eq(newer.tenantAdminId, agreements.tenantAdminId),
+        eq(newer.scopeType, agreements.scopeType),
+        eq(newer.scopeId, agreements.scopeId),
+        gt(newer.effectiveFrom, agreements.effectiveFrom),
+    );
+    const replacement = db.select({ id: newer.id }).from(newer).where(and(sameTargetSuccessor, lte(newer.effectiveFrom, sql`now()`)));
+    const effectiveTo = db.select({ value: min(newer.effectiveFrom) }).from(newer).where(sameTargetSuccessor);
     const items = await db.select({ id: agreements.id, tenantAdminId: agreements.tenantAdminId, agentId: agreements.agentId, actorAdminId: agreements.actorAdminId,
         scopeType: agreements.scopeType, scopeId: agreements.scopeId, rateBps: agreements.rateBps, basis: agreements.basis, effectiveFrom: agreements.effectiveFrom, createdAt: agreements.createdAt,
+        effectiveTo: sql<string | null>`${effectiveTo}`,
+        isCurrent: sql<boolean>`${agreements.effectiveFrom} <= now() and ${notExists(replacement)}`,
         scopeLabel: sql<string | null>`coalesce(${nasDevice.name},${pppoeServiceAccounts.label},${pppoeServiceAccounts.username})`,
         scopeDetail: sql<string | null>`coalesce(${nasDevice.ipAddress}::text,${pppoeServiceAccounts.username})`,
         actorName: adminUser.name, actorEmail: adminUser.email,

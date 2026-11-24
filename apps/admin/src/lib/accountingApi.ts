@@ -32,6 +32,8 @@ export type AgreementInput = Pick<
     'scopeType' | 'scopeId' | 'rateBps' | 'basis'
 > & { effectiveFrom?: string };
 export type AgentAgreementDetail = AgentAgreement & {
+    effectiveTo: string | null;
+    isCurrent: boolean;
     scopeLabel: string | null;
     scopeDetail: string | null;
     actorName: string | null;
