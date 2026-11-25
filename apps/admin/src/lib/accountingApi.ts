@@ -31,6 +31,9 @@ export type AgreementInput = Pick<
     AgentAgreement,
     'scopeType' | 'scopeId' | 'rateBps' | 'basis'
 > & { effectiveFrom?: string };
+export type AgreementsInput = Omit<AgreementInput, 'scopeType' | 'scopeId'> & {
+    scopes: Pick<AgentAgreement, 'scopeType' | 'scopeId'>[];
+};
 export type AgentAgreementDetail = AgentAgreement & {
     effectiveTo: string | null;
     isCurrent: boolean;
@@ -158,6 +161,10 @@ export const listAgreements = (id: string, page: number) =>
     );
 export const createAgreement = (id: string, body: AgreementInput) =>
     request<AgentAgreement>(`${agentPath(id)}/agreements`, body, {
+        method: 'POST',
+    });
+export const createAgreements = (id: string, body: AgreementsInput) =>
+    request<AgentAgreement[]>(`${agentPath(id)}/agreements/batch`, body, {
         method: 'POST',
     });
 export const getAgentStatement = (id: string, page: number) =>

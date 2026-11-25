@@ -46,31 +46,48 @@ export async function collectionConfirmationTime(tx: CommissionTx, tenant: strin
     return new Date(rows[0]!.now);
 }
 
-export async function addAgreement(tenant: string, agentId: string, input: {
-    scopeType: 'nas' | 'service_account'; scopeId: string; rateBps: number;
-    basis: 'confirmed_collection_gross'; effectiveFrom?: string;
-}) {
+export const agreementBatchSchema = z.object({
+    scopes: z.array(z.object({ scopeType: z.enum(['nas', 'service_account']), scopeId: z.string().uuid() }).strict()).min(1).max(100)
+        .refine(scopes => new Set(scopes.map(scope => `${scope.scopeType}:${scope.scopeId.toLowerCase()}`)).size === scopes.length, 'Duplicate assignment scopes'),
+    rateBps: z.number().int().min(0).max(10000),
+    basis: z.literal('confirmed_collection_gross'),
+    effectiveFrom: z.iso.datetime({ offset: true }).optional(),
+}).strict();
+
+export async function addAgreements(tenant: string, agentId: string, input: z.infer<typeof agreementBatchSchema>) {
+    const { scopes, ...terms } = agreementBatchSchema.parse(input);
     return db.transaction(async tx => {
         await lockTenant(tx, tenant);
         const agent = await ownedAgent(tx, tenant, agentId, true);
         if (agent.status !== 'active') throw new CommissionError(409, 'Archived agents cannot receive new agreements');
-        const scope = input.scopeType === 'nas'
-            ? await tx.select({ id: nasDevice.id }).from(nasDevice).where(and(eq(nasDevice.id, input.scopeId), eq(nasDevice.ownerId, tenant)))
-            : await tx.select({ id: pppoeServiceAccounts.id }).from(pppoeServiceAccounts).where(and(eq(pppoeServiceAccounts.id, input.scopeId), eq(pppoeServiceAccounts.tenantAdminId, tenant)));
-        if (!scope.length) throw new CommissionError(404, 'Assignment scope not found');
         const [{ now }] = await tx.select({ now: sql<string>`clock_timestamp()::text` }).from(adminUser).where(eq(adminUser.id, tenant));
         const current = new Date(now!);
-        const effectiveFrom = input.effectiveFrom ? new Date(input.effectiveFrom) : current;
+        const effectiveFrom = terms.effectiveFrom ? new Date(terms.effectiveFrom) : current;
         if (effectiveFrom < current) throw new CommissionError(400, 'Agreements must be prospective');
-        // Disallow a pre-existing future schedule from silently replacing a newer
-        // agreement. Append later versions, rather than rewriting history.
-        const [latest] = await tx.select().from(commissionAgreements).where(and(
-            eq(commissionAgreements.tenantAdminId, tenant), eq(commissionAgreements.scopeType, input.scopeType), eq(commissionAgreements.scopeId, input.scopeId),
-        )).orderBy(desc(commissionAgreements.effectiveFrom)).limit(1);
-        if (latest && effectiveFrom <= latest.effectiveFrom) throw new CommissionError(409, 'Effective time must follow the latest scope agreement');
-        const [row] = await tx.insert(commissionAgreements).values({ ...input, effectiveFrom, tenantAdminId: tenant, actorAdminId: tenant, agentId }).returning();
-        return row!;
+        for (const { scopeType, scopeId } of scopes) {
+            const scope = scopeType === 'nas'
+                ? await tx.select({ id: nasDevice.id }).from(nasDevice).where(and(eq(nasDevice.id, scopeId), eq(nasDevice.ownerId, tenant)))
+                : await tx.select({ id: pppoeServiceAccounts.id }).from(pppoeServiceAccounts).where(and(eq(pppoeServiceAccounts.id, scopeId), eq(pppoeServiceAccounts.tenantAdminId, tenant)));
+            if (!scope.length) throw new CommissionError(404, 'Assignment scope not found');
+            // Append later versions rather than silently replacing a future schedule.
+            const [latest] = await tx.select().from(commissionAgreements).where(and(
+                eq(commissionAgreements.tenantAdminId, tenant), eq(commissionAgreements.scopeType, scopeType), eq(commissionAgreements.scopeId, scopeId),
+            )).orderBy(desc(commissionAgreements.effectiveFrom)).limit(1);
+            if (latest && effectiveFrom <= latest.effectiveFrom) throw new CommissionError(409, 'Effective time must follow the latest scope agreement');
+        }
+        return tx.insert(commissionAgreements).values(scopes.map(scope => ({
+            ...scope, ...terms, effectiveFrom, tenantAdminId: tenant, actorAdminId: tenant, agentId,
+        }))).returning();
     });
+}
+
+export async function addAgreement(tenant: string, agentId: string, input: {
+    scopeType: 'nas' | 'service_account'; scopeId: string; rateBps: number;
+    basis: 'confirmed_collection_gross'; effectiveFrom?: string;
+}) {
+    const { scopeType, scopeId, ...terms } = input;
+    const [row] = await addAgreements(tenant, agentId, { scopes: [{ scopeType, scopeId }], ...terms });
+    return row!;
 }
 
 // Called only for a newly inserted confirmed_collection, inside its transaction.

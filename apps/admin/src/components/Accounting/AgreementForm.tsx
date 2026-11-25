@@ -4,15 +4,15 @@ import {
     Checkbox,
     Group,
     Modal,
+    MultiSelect,
     NumberInput,
-    Select,
     Stack,
     Text,
 } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { useEffect, useState } from 'react';
 import {
-    createAgreement,
+    createAgreements,
     listAgentScopes,
     type AgentScope,
 } from '@/lib/accountingApi';
@@ -28,9 +28,9 @@ export function AgreementForm({
     onClose: () => void;
     onSaved: () => void;
 }) {
-    const [scopeType, setScopeType] = useState<AgentScope['scopeType']>('nas');
     const [scopes, setScopes] = useState<AgentScope[]>([]);
-    const [scopeId, setScopeId] = useState<string | null>(null);
+    const [nasIds, setNasIds] = useState<string[]>([]);
+    const [accountIds, setAccountIds] = useState<string[]>([]);
     const [rate, setRate] = useState('');
     const [scheduled, setScheduled] = useState(false);
     const [date, setDate] = useState<string | null>(null);
@@ -45,41 +45,74 @@ export function AgreementForm({
         setLoading(true);
         setLoadError('');
         setScopes([]);
-        setScopeId(null);
+        setNasIds([]);
+        setAccountIds([]);
         void (async () => {
-            const all: AgentScope[] = [];
-            for (let page = 1; ; page++) {
-                const result = await listAgentScopes(scopeType, page);
-                if (cancelled) return;
-                if (!result.success || !result.data) {
+            try {
+                const groups = await Promise.all(
+                    (['nas', 'service_account'] as const).map(async (scopeType) => {
+                        const all: AgentScope[] = [];
+                        for (let page = 1; ; page++) {
+                            const result = await listAgentScopes(scopeType, page);
+                            if (cancelled) return [];
+                            if (!result.success || !result.data) {
+                                throw new Error(
+                                    result.success
+                                        ? 'Could not load assignment scopes.'
+                                        : result.message,
+                                );
+                            }
+                            all.push(...result.data.items);
+                            if (
+                                all.length >= result.data.total ||
+                                result.data.items.length === 0
+                            )
+                                return all;
+                        }
+                    }),
+                );
+                if (!cancelled) setScopes(groups.flat());
+            } catch (error) {
+                if (!cancelled) {
                     setLoadError(
-                        result.success
-                            ? 'Could not load assignment scopes.'
-                            : result.message,
+                        error instanceof Error
+                            ? error.message
+                            : 'Could not load assignment scopes.',
                     );
-                    setLoading(false);
-                    return;
                 }
-                all.push(...result.data.items);
-                if (
-                    all.length >= result.data.total ||
-                    result.data.items.length === 0
-                )
-                    break;
+            } finally {
+                if (!cancelled) setLoading(false);
             }
-            setScopes(all);
-            setLoading(false);
         })();
         return () => {
             cancelled = true;
         };
-    }, [scopeType, revision]);
+    }, [revision]);
     async function submit(event: React.FormEvent) {
         event.preventDefault();
         if (busy) return;
         const bps = decimalUnits(rate);
-        if (!scopeId || !scopes.some((scope) => scope.id === scopeId)) {
-            setError('Select an owned NAS or service account.');
+        const selected = [
+            ...nasIds.map((scopeId) => ({ scopeType: 'nas' as const, scopeId })),
+            ...accountIds.map((scopeId) => ({
+                scopeType: 'service_account' as const,
+                scopeId,
+            })),
+        ];
+        if (
+            loading || loadError || selected.length === 0 ||
+            selected.some((selection) => !scopes.some(
+                (scope) => scope.id === selection.scopeId &&
+                    scope.scopeType === selection.scopeType,
+            ))
+        ) {
+            setError('Select at least one owned NAS device or service account.');
+            return;
+        }
+        if (selected.length > 100) {
+            setError(
+                'Select up to 100 NAS devices and service accounts per submission.',
+            );
             return;
         }
         if (bps === null || bps > 10000n) {
@@ -104,9 +137,8 @@ export function AgreementForm({
         }
         setError('');
         setBusy(true);
-        const result = await createAgreement(agentId, {
-            scopeType,
-            scopeId,
+        const result = await createAgreements(agentId, {
+            scopes: selected,
             rateBps: Number(bps),
             basis: 'confirmed_collection_gross',
             ...(scheduled ? { effectiveFrom: effective!.toISOString() } : {}),
@@ -126,9 +158,10 @@ export function AgreementForm({
                 <Stack gap={4}>
                     <Text inherit>Add commission agreement</Text>
                     <Text size='sm' c='dimmed'>
-                        Replaces the scope's prior agreement from its start time,
-                        without changing past earnings. Service-account agreements
-                        override NAS agreements. Set 0% to stop future commission.
+                        Replaces each selected scope's prior agreement from its
+                        start time, without changing past earnings. Service-account
+                        agreements override NAS agreements. Set 0% to stop future
+                        commission.
                     </Text>
                 </Stack>
             }
@@ -156,39 +189,49 @@ export function AgreementForm({
                             </Button>
                         </Alert>
                     )}
-                    <Select
+                    <MultiSelect
                         pb='xs'
-                        label='Assignment type'
-                        data={[
-                            { value: 'nas', label: 'NAS device' },
-                            {
-                                value: 'service_account',
-                                label: 'Service account (PPPoE)',
-                            },
-                        ]}
-                        value={scopeType}
-                        onChange={(value) => {
-                            if (value)
-                                setScopeType(value as AgentScope['scopeType']);
-                        }}
-                        disabled={busy}
-                    />
-                    <Select
-                        pb='xs'
-                        label='Assigned scope'
-                        required
+                        label='NAS devices'
+                        placeholder='Select NAS devices'
                         searchable
+                        clearable
                         filter={fuseOptionsFilter}
-                        data={scopes.map((scope) => ({
-                            value: scope.id,
-                            label: scope.label,
-                        }))}
-                        value={scopeId}
-                        onChange={setScopeId}
+                        data={scopes
+                            .filter((scope) => scope.scopeType === 'nas')
+                            .map((scope) => ({
+                                value: scope.id,
+                                label: scope.label,
+                            }))}
+                        value={nasIds}
+                        onChange={setNasIds}
                         loading={loading}
                         disabled={busy || loading || !!loadError}
                         nothingFoundMessage='No owned scopes match.'
                     />
+                    <MultiSelect
+                        pb='xs'
+                        label='Service accounts (PPPoE)'
+                        placeholder='Select service accounts'
+                        searchable
+                        clearable
+                        filter={fuseOptionsFilter}
+                        data={scopes
+                            .filter((scope) => scope.scopeType === 'service_account')
+                            .map((scope) => ({
+                                value: scope.id,
+                                label: scope.label,
+                            }))}
+                        value={accountIds}
+                        onChange={setAccountIds}
+                        loading={loading}
+                        disabled={busy || loading || !!loadError}
+                        nothingFoundMessage='No owned scopes match.'
+                    />
+                    <Text size='xs' c='dimmed'>
+                        Select at least one NAS device or service account, up to
+                        100 total. The same percentage and start time apply to
+                        every selection.
+                    </Text>
                     <NumberInput
                         pb='xs'
                         label='Commission percentage'
@@ -232,7 +275,7 @@ export function AgreementForm({
                     )}
                     <Checkbox
                         pb='xs'
-                        label='I confirm the scope, percentage, and prospective start.'
+                        label='I confirm the selected scopes, percentage, and prospective start.'
                         checked={confirmed}
                         onChange={(event) =>
                             setConfirmed(event.currentTarget.checked)
@@ -250,9 +293,14 @@ export function AgreementForm({
                         <Button
                             type='submit'
                             loading={busy}
-                            disabled={loading || !!loadError}
+                            disabled={
+                                loading || !!loadError ||
+                                nasIds.length + accountIds.length === 0
+                            }
                         >
-                            Add agreement
+                            {nasIds.length + accountIds.length > 1
+                                ? `Add ${nasIds.length + accountIds.length} agreements`
+                                : 'Add agreement'}
                         </Button>
                     </Group>
                 </Stack>

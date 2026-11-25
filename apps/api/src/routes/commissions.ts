@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { db } from '../db';
 import { adminUser, agentMemberships, agentUser, commissionAgents, commissionAgreements, commissionJournal, commissionWithdrawalEvents, commissionWithdrawals, confirmedCollections, nasDevice, pppoeServiceAccounts, user } from '../db/schema';
 import { env } from '../env';
-import { addAgreement, agentBalanceFields, agentBalances, CommissionError, ownedAgent, reserveWithdrawal, resolveWithdrawalIntent, transitionWithdrawal, updateAgent, withdrawalIntent } from '../lib/commissions';
+import { addAgreement, addAgreements, agreementBatchSchema, agentBalanceFields, agentBalances, CommissionError, ownedAgent, reserveWithdrawal, resolveWithdrawalIntent, transitionWithdrawal, updateAgent, withdrawalIntent } from '../lib/commissions';
 import { jsonError } from '../lib/error';
 import { apiLogger } from '../logging';
 import { requireAdmin } from '../middleware/auth';
@@ -149,6 +149,7 @@ app.get('/:agentId/agreements', async c => {
     return c.json({ success: true, data: { items, total: total!.value, page, perPage } });
 });
 app.post('/:agentId/agreements', async c => c.json({ success: true, data: await addAgreement(c.var.adminSession.userId, c.req.param('agentId'), agreementSchema.parse(await c.req.json())) }, 201));
+app.post('/:agentId/agreements/batch', async c => c.json({ success: true, data: await addAgreements(c.var.adminSession.userId, c.req.param('agentId'), agreementBatchSchema.parse(await c.req.json())) }, 201));
 app.get('/:agentId/statement', async c => {
     const tenant = c.var.adminSession.userId, agentId = c.req.param('agentId');
     // One repeatable-read snapshot keeps page and balances consistent while
