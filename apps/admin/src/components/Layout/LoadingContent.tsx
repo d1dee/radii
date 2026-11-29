@@ -1,3 +1,12 @@
+export function ResourceLoader({ label }: { label: string }) {
+    return (
+        <div className='resource-loader-stage' role='status'>
+            <div className='resource-loader' aria-hidden='true' />
+            <span className='resource-loader-label'>{label}</span>
+        </div>
+    );
+}
+
 export function LoadingContent({
     fullPage = false,
     label = 'Loading admin console...',
@@ -10,13 +19,9 @@ export function LoadingContent({
     return (
         <div
             className={`admin-loading${fullPage ? ' admin-loading-full' : ''}`}
-            role='status'
             style={height === undefined ? undefined : { minHeight: height }}
         >
-            <div className='resource-loader-stage' aria-hidden='true'>
-                <div className='resource-loader' />
-            </div>
-            <span className='resource-loader-label'>{label}</span>
+            <ResourceLoader label={label} />
         </div>
     );
 }

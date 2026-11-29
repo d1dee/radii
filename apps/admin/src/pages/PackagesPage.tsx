@@ -4,7 +4,6 @@ import {
     Card,
     Center,
     Group,
-    Loader,
     Modal,
     MultiSelect,
     Select,
@@ -29,6 +28,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { PackageDetailsDrawer } from '@/components/Packages/PackageDetailsDrawer';
 import {
@@ -391,7 +391,7 @@ export default function PackagesPage() {
 
                 {loading ? (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading packages' />
                     </Center>
                 ) : error ? (
                     <Text c='red'>{error}</Text>

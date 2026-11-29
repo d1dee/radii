@@ -8,7 +8,6 @@ import {
     CopyButton,
     Flex,
     Group,
-    Loader,
     Modal,
     SegmentedControl,
     Select,
@@ -38,6 +37,7 @@ import {
 } from 'react-icons/md';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { SessionAdjustmentControls } from '@/components/Sessions/SessionAdjustmentControls';
 import {
@@ -676,7 +676,7 @@ export default function UsersPage() {
 
             {loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading users' />
                 </Center>
             ) : error ? (
                 <Text c='red'>{error}</Text>
@@ -1012,7 +1012,7 @@ export default function UsersPage() {
                         <Text c='red'>{bandwidthError}</Text>
                     ) : bandwidthLoading ? (
                         <Center py='xl'>
-                            <Loader />
+                            <ResourceLoader label='Loading bandwidth session details' />
                         </Center>
                     ) : !bandwidthSessionId ? (
                         <Text size='sm' c='dimmed'>
@@ -1029,7 +1029,7 @@ export default function UsersPage() {
                         />
                     ) : (
                         <Center py='xl'>
-                            <Loader />
+                            <ResourceLoader label='Loading selected bandwidth session' />
                         </Center>
                     )}
                 </Stack>
@@ -1248,7 +1248,7 @@ export default function UsersPage() {
             >
                 {accountDetailsLoading ? (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading PPPoE account details' />
                     </Center>
                 ) : accountDetails ? (
                     <Stack gap='md'>
@@ -1333,7 +1333,7 @@ export default function UsersPage() {
                     </Stack>
                 ) : (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading PPPoE account details' />
                     </Center>
                 )}
             </Modal>

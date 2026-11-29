@@ -8,13 +8,13 @@ import {
     Drawer,
     Grid,
     Group,
-    Loader,
     SimpleGrid,
     Stack,
     Text,
     Title,
 } from '@mantine/core';
 import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { MdDelete, MdEdit } from 'react-icons/md';
@@ -214,7 +214,7 @@ export function SessionDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !detail || !session ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading session details' />
                 </Center>
             ) : (
                 <Stack gap='lg'>

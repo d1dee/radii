@@ -7,7 +7,6 @@ import {
     Center,
     Code,
     Group,
-    Loader,
     Modal,
     Select,
     SimpleGrid,
@@ -27,6 +26,7 @@ import { MdAdd, MdDelete, MdEdit, MdSearch, MdTerminal } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { NasDetailsDrawer } from '@/components/NasDevices/NasDetailsDrawer';
 import {
@@ -442,7 +442,7 @@ export default function NasDevicesPage() {
 
             {loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading NAS devices' />
                 </Center>
             ) : error ? (
                 <Text c='red'>{error}</Text>
@@ -670,7 +670,7 @@ export default function NasDevicesPage() {
             >
                 {scriptLoading ? (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading NAS setup script' />
                     </Center>
                 ) : scriptRow ? (
                     <Stack gap='md'>

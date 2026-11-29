@@ -5,7 +5,6 @@ import {
     Center,
     Grid,
     Group,
-    Loader,
     SegmentedControl,
     SimpleGrid,
     Skeleton,
@@ -27,7 +26,10 @@ import {
 import { MdChevronLeft, MdChevronRight, MdRefresh } from 'react-icons/md';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
-import { LoadingContent } from '@/components/Layout/LoadingContent';
+import {
+    LoadingContent,
+    ResourceLoader,
+} from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { TablePagination } from '@/components/TablePagination';
 import {
@@ -564,7 +566,7 @@ export default function DashboardPage() {
                 <Text c='red'>{error}</Text>
             ) : loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading dashboard reports' />
                 </Center>
             ) : !reports ? null : (
                 <>

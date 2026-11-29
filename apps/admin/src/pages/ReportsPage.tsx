@@ -9,7 +9,6 @@ import {
     Center,
     Grid,
     Group,
-    Loader,
     SimpleGrid,
     Stack,
     Table,
@@ -21,6 +20,7 @@ import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge';
 import { TablePagination } from '@/components/TablePagination';
@@ -276,7 +276,7 @@ export default function ReportsPage() {
         >
             {loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading reports' />
                 </Center>
             ) : error ? (
                 <Text c='red'>{error}</Text>

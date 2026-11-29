@@ -5,7 +5,6 @@ import {
     Container,
     Grid,
     Group,
-    Loader,
     Select,
     Stack,
     Text,
@@ -26,6 +25,7 @@ import {
 } from '@/lib/api';
 import { nasDeviceOsOptions, nasDeviceStatusOptions } from '@/lib/nas';
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 
 export default function NasDeviceFormPage() {
     const navigate = useNavigate();
@@ -138,7 +138,7 @@ export default function NasDeviceFormPage() {
                 <Container size='xl' mx={0} px={0} w='100%'>
                     <Card padding='lg' radius='md'>
                         <Center py='xl'>
-                            <Loader />
+                            <ResourceLoader label='Loading NAS device' />
                         </Center>
                     </Card>
                 </Container>

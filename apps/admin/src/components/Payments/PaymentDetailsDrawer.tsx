@@ -13,6 +13,7 @@ import {
     Title,
 } from '@mantine/core';
 import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 
@@ -253,7 +254,7 @@ export function PaymentDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !payment || !statusBadge ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading payment details' />
                 </Center>
             ) : (
                 <Stack gap='lg'>

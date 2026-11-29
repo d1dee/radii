@@ -10,7 +10,6 @@ import {
     Grid,
     Group,
     Input,
-    Loader,
     Modal,
     MultiSelect,
     NumberInput,
@@ -47,6 +46,7 @@ import {
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PackageTargeting } from '@/components/Packages/PackageTargeting';
 import {
     createPackage,
@@ -621,7 +621,7 @@ function PackageEditor({
                 <Container size='xl' mx={0} px={0} w='100%'>
                     <Paper withBorder p='lg' radius='md'>
                         <Center py='xl'>
-                            <Loader />
+                            <ResourceLoader label='Loading package' />
                         </Center>
                     </Paper>
                 </Container>

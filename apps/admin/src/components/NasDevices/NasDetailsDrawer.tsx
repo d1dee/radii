@@ -8,13 +8,13 @@ import {
     Drawer,
     Grid,
     Group,
-    Loader,
     Stack,
     Table,
     Text,
     Title,
 } from '@mantine/core';
 import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { ThroughputChart } from '@/components/Sessions/ThroughputChart';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -257,7 +257,7 @@ export function NasDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !device || !analytics ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading NAS device details' />
                 </Center>
             ) : (
                 <Stack gap='lg'>

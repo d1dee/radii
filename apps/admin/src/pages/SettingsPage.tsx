@@ -13,7 +13,6 @@ import {
     Fieldset,
     Grid,
     Group,
-    Loader,
     Modal,
     NumberInput,
     Paper,
@@ -57,6 +56,7 @@ import {
 } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import {
     getWhatsAppConfig,
     updateWhatsAppConfig,
@@ -524,7 +524,9 @@ function WhatsAppSettingsForm() {
                             )}
                             {loading && (
                                 <Group>
-                                    <Loader size='sm' />
+                                    <Box w={52}>
+                                        <ResourceLoader label='Loading WAHA configuration' />
+                                    </Box>
                                     <Text size='sm' role='status'>
                                         Loading configuration...
                                     </Text>
@@ -857,7 +859,7 @@ export default function SettingsPage() {
                 <Container size='md' mx={0} px={0} w='100%'>
                     <Card padding='lg' radius='md'>
                         <Center py='xl'>
-                            <Loader />
+                            <ResourceLoader label='Loading settings' />
                         </Center>
                     </Card>
                 </Container>

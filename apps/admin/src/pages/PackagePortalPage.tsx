@@ -25,7 +25,6 @@ import {
     Center,
     Container,
     Group,
-    Loader,
     Paper,
     SegmentedControl,
     Select,
@@ -39,6 +38,7 @@ import { MdArrowBack, MdDragIndicator, MdSave } from 'react-icons/md';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import {
     getAllAdminPackages,
     getAllNasDevices,
@@ -502,7 +502,7 @@ export default function PackagePortalPage() {
 
             {loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading package portal editor' />
                 </Center>
             ) : error ? (
                 <Alert color='red' title='Could not load portal editor'>

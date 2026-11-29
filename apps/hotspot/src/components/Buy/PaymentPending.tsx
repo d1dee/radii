@@ -1,5 +1,6 @@
-import { Loader, Stack, Text } from '@mantine/core';
+import { Stack, Text } from '@mantine/core';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ResourceLoader } from '../LoadingDialog.tsx';
 import type { OrderResult } from '../../lib/api.ts';
 import { getPaymentStatus } from '../../lib/api.ts';
 import { mutationLogger } from '../../lib/logging.ts';
@@ -88,7 +89,9 @@ export function PendingPayment({
                 {'.'.repeat((tick % 3) + 1)}
             </Text>
 
-            <Loader size='xl' color='grape' />
+            <ResourceLoader
+                label={isFree ? 'Activating package...' : 'Processing payment...'}
+            />
 
             <Stack align='center' gap='xs' ta='center'>
                 <Text size='sm' c='red.4'>

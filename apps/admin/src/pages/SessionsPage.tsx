@@ -6,7 +6,6 @@ import {
     Card,
     Center,
     Group,
-    Loader,
     Modal,
     Select,
     SimpleGrid,
@@ -24,6 +23,7 @@ import { MdDelete, MdEdit, MdSearch } from 'react-icons/md';
 import { useSearchParams } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { SessionAdjustmentControls } from '@/components/Sessions/SessionAdjustmentControls';
 import { SessionDetailsDrawer } from '@/components/Sessions/SessionDetailsDrawer';
@@ -354,7 +354,7 @@ export default function SessionsPage() {
 
             {loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading sessions' />
                 </Center>
             ) : error ? (
                 <Text c='red'>{error}</Text>
@@ -646,7 +646,7 @@ export default function SessionsPage() {
                     />
                 ) : (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading session adjustment details' />
                     </Center>
                 )}
             </Modal>

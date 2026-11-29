@@ -1,7 +1,8 @@
-import { Alert, Loader, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { Alert, Modal, Paper, Stack, Text, Title } from '@mantine/core';
 import { useState } from 'react';
 import type { OrderResult } from '../../lib/api.ts';
 import { refreshPppoePackages } from '../../lib/store.ts';
+import { ResourceLoader } from '../LoadingDialog.tsx';
 import { BuyForm } from './Form.tsx';
 import { PaymentError } from './PaymentError.tsx';
 import { PendingPayment } from './PaymentPending.tsx';
@@ -109,8 +110,7 @@ export function PaymentFlow({
                 ) : status === 'buy' ? (
                     loading ? (
                         <Stack align='center' py='md'>
-                            <Loader size='sm' />
-                            <Text size='sm'>Refreshing checkout price...</Text>
+                            <ResourceLoader label='Refreshing checkout price...' />
                         </Stack>
                     ) : (
                         <Alert color='orange' title='Package unavailable'>

@@ -10,7 +10,6 @@ import {
     Group,
     Image,
     List,
-    Loader,
     Menu,
     Modal,
     Progress,
@@ -29,6 +28,7 @@ import { MdCheck, MdDoneAll, MdMoreVert, MdSchedule } from 'react-icons/md';
 import { Link } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { CustomerPickerProvider } from '@/components/Packages/customerPicker';
 import { RecipientPhoneInput } from '@/components/RecipientPhoneInput';
 import {
@@ -669,7 +669,7 @@ function MessagingPageContent() {
                                                         }}
                                                     />
                                                 ) : (
-                                                    <Loader aria-label='Loading pairing QR code' />
+                                                    <ResourceLoader label='Loading pairing QR code' />
                                                 )}
                                             </Box>
                                             <List

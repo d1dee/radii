@@ -4,7 +4,6 @@ import {
     Card,
     Group,
     Paper,
-    Loader,
     SimpleGrid,
     Stack,
     Text,
@@ -15,6 +14,7 @@ import { upperFirstCase } from '@radii/shared/src/utils/id';
 import { useContext, useState } from 'react';
 import { AiOutlineExclamationCircle } from 'react-icons/ai';
 import { ModalActionsContext } from '../../App.tsx';
+import { ResourceLoader } from '../LoadingDialog.tsx';
 import { useSession } from '../../lib/auth.ts';
 import type { Package, Packages } from '../../types/index.ts';
 import { formatPackagePrice, formatPackageRate } from './functions.ts';
@@ -72,10 +72,7 @@ export function PackagePricing({
                         Available Packages
                     </Text>
                     {loading && !error ? (
-                        <Group gap='sm'>
-                            <Loader size='sm' />
-                            <Text c='dimmed'>Loading available packages…</Text>
-                        </Group>
+                        <ResourceLoader label='Loading available packages...' />
                     ) : (
                         <Alert
                             color={error ? 'red' : 'blue'}

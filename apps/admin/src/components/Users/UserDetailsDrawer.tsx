@@ -14,7 +14,6 @@ import {
     Grid,
     Group,
     Input,
-    Loader,
     Modal,
     NumberInput,
     Progress,
@@ -51,6 +50,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import { PaymentRefCell } from '@/components/Payments/PaymentRefCell';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import {
     BANDWIDTH_UNITS,
     BandwidthInput,
@@ -967,7 +967,7 @@ export function UserDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !detail ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading user details' />
                 </Center>
             ) : (
                 <Stack gap='md'>
@@ -1210,7 +1210,7 @@ export function UserDetailsDrawer({
                         <Tabs.Panel value='activations' pt='md'>
                             {activationsLoading ? (
                                 <Center py='md'>
-                                    <Loader size='sm' />
+                                    <ResourceLoader label='Loading user activations' />
                                 </Center>
                             ) : activations.length === 0 ? (
                                 <Text size='sm' c='dimmed'>
@@ -1592,7 +1592,7 @@ export function UserDetailsDrawer({
                         <Tabs.Panel value='payments' pt='md'>
                             {paymentsLoading ? (
                                 <Center py='md'>
-                                    <Loader size='sm' />
+                                    <ResourceLoader label='Loading user payments' />
                                 </Center>
                             ) : payments.length === 0 ? (
                                 <Text size='sm' c='dimmed'>
@@ -2109,7 +2109,7 @@ export function UserDetailsDrawer({
             >
                 {activationLoadingOptions ? (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading package activation options' />
                     </Center>
                 ) : (
                     <Stack gap='md'>

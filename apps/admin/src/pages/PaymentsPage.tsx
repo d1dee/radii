@@ -6,7 +6,6 @@ import {
     Card,
     Center,
     Group,
-    Loader,
     Select,
     SimpleGrid,
     Stack,
@@ -23,6 +22,7 @@ import { MdClose, MdSearch } from 'react-icons/md';
 import { useSearchParams } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge';
 import { PaymentDetailsDrawer } from '@/components/Payments/PaymentDetailsDrawer';
@@ -321,7 +321,7 @@ export default function PaymentsPage() {
             </Stack>
             {loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading payments' />
                 </Center>
             ) : error ? (
                 <Text c='red'>{error}</Text>

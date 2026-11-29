@@ -3,7 +3,6 @@ import {
     Button,
     Card,
     Group,
-    Loader,
     Paper,
     SimpleGrid,
     Stack,
@@ -16,6 +15,7 @@ import humanFormat from 'human-format';
 import { useContext, useState } from 'react';
 import { AiOutlineExclamationCircle } from 'react-icons/ai';
 import { ModalActionsContext } from '../../App.tsx';
+import { ResourceLoader } from '../LoadingDialog.tsx';
 import { useSession } from '../../lib/auth.ts';
 import { usePppoeAccounts } from '../../lib/store.ts';
 import type { Package, Packages } from '../../types/index.ts';
@@ -94,10 +94,7 @@ export function PackagePricing({
                         Available Packages
                     </Text>
                     {loading && !error ? (
-                        <Group gap='sm'>
-                            <Loader size='sm' />
-                            <Text c='dimmed'>Loading available packages…</Text>
-                        </Group>
+                        <ResourceLoader label='Loading available packages...' />
                     ) : (
                         <Alert
                             color={error ? 'red' : 'orange'}

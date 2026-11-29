@@ -7,7 +7,6 @@ import {
     Drawer,
     Grid,
     Group,
-    Loader,
     Stack,
     Table,
     Text,
@@ -22,6 +21,7 @@ import {
 } from 'react-icons/md';
 
 import { TablePagination } from '@/components/TablePagination';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import {
     getAdminPackage,
     getAllNasDevices,
@@ -252,7 +252,7 @@ export function PackageDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !pkg || !analytics ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading package details' />
                 </Center>
             ) : (
                 <Stack gap='lg'>
