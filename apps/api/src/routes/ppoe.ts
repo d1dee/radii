@@ -10,7 +10,7 @@ import {
     defaultAdminSettings,
     paymentTransactionCodeSchema,
     zPhoneNumber,
-    type PppoeActivation,
+    type PppoePurchaseActivation,
 } from '@radii/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -89,7 +89,7 @@ app.post('/login', loginPhonePin);
 
 app.post('/logout', logoutPhonePin);
 
-// Forget-PIN: request a 6-digit SMS code by phone, then redeem it for a new
+// Forget-PIN: request a 6-digit WhatsApp code by phone, then redeem it for a new
 // 4-digit PIN (authHelpers; OTP delivery see lib/sms.ts).
 app.post('/forgot-pin', forgotPinPhoneOtp);
 
@@ -196,7 +196,10 @@ app.get('/clients', requireAuth, async (c) => {
         clients.map(async (client) => {
             const passwordVisible = await passwordVisibleFor(client.tenantId);
             const activeActivation = client.activations.find(
-                (activation) => !activation.expired && !activation.deactivated,
+                (activation) =>
+                    !activation.scheduled &&
+                    !activation.expired &&
+                    !activation.deactivated,
             );
             return {
                 accountId: client.accountId,
@@ -212,6 +215,16 @@ app.get('/clients', requireAuth, async (c) => {
                 lastUsedAt: client.lastUsedAt?.toISOString() ?? null,
                 availableOnPortal:
                     Boolean(nasDeviceId) && client.nasDeviceId === nasDeviceId,
+                scheduledActivations: client.activations
+                    .filter((activation) => activation.scheduled && !activation.deactivated && !activation.expired)
+                    .sort((a, b) => a.activatedAt.getTime() - b.activatedAt.getTime())
+                    .map((activation) => ({
+                        activationId: activation.activationId,
+                        packageTitle: activation.packageTitle,
+                        packageCategory: activation.packageCategory,
+                        activatedAt: activation.activatedAt.toISOString(),
+                        expireAt: activation.expireAt.toISOString(),
+                    })),
                 activeActivation: activeActivation
                     ? {
                           activationId: activeActivation.activationId,
@@ -231,6 +244,30 @@ app.get('/clients', requireAuth, async (c) => {
     });
 });
 
+app.post('/clients/:id/activations/:activationId/activate', requireAuth, async (c) => {
+    const accountId = c.req.param('id');
+    const activationId = c.req.param('activationId');
+    const nasDeviceId = c.req.query('nas');
+    if (!accountId || !activationId || !UUID_RE.test(accountId) || !UUID_RE.test(activationId) || !nasDeviceId || !UUID_RE.test(nasDeviceId)) {
+        return jsonError(c, 404, 'Unknown scheduled package');
+    }
+    const tenantAdminId = await getAdminIdForNasDevice(nasDeviceId);
+    if (!tenantAdminId) return jsonError(c, 404, 'Unknown scheduled package');
+    const result = await radiusClient.activateScheduledPppoePackage({
+        accountId,
+        activationId,
+        userId: c.get('user')!.id,
+        tenantAdminId,
+        nasDeviceId,
+    });
+    if ('error' in result) {
+        return result.error === 'not_found'
+            ? jsonError(c, 404, 'Unknown scheduled package')
+            : jsonError(c, 409, 'This package is no longer scheduled. Refresh your service account.');
+    }
+    return c.json({ success: true, data: result });
+});
+
 // Full configuration for one dialer: credentials + service defaults, ready to
 // copy into the customer's PPPoE client.
 app.get('/clients/:id/config', requireAuth, async (c) => {
@@ -245,7 +282,10 @@ app.get('/clients/:id/config', requireAuth, async (c) => {
     );
     if (!client) return jsonError(c, 404, 'Unknown PPPoE client');
     const activeActivation = client.activations.find(
-        (activation) => !activation.expired && !activation.deactivated,
+        (activation) =>
+            !activation.scheduled &&
+            !activation.expired &&
+            !activation.deactivated,
     );
     const passwordVisible = (await getAdminSettings(client.tenantId)).pppoe
         .showPasswordsInPortal;
@@ -608,19 +648,31 @@ app.get('/payment/:id', requireAuth, async (c) => {
 async function pppoeActivationForPayment(
     paymentId: string,
     tenantAdminId: string,
-): Promise<PppoeActivation | null> {
+): Promise<PppoePurchaseActivation | null> {
     try {
         const [provisioned, settings] = await Promise.all([
             radiusClient.ensureProvisioned(paymentId),
             getAdminSettings(tenantAdminId),
         ]);
         if (!provisioned) return null;
+        const [activation] = await db
+            .select({
+                activatedAt: activatedPackages.activatedAt,
+                expireAt: activatedPackages.expireAt,
+            })
+            .from(activatedPackages)
+            .where(eq(activatedPackages.id, provisioned.activationId))
+            .limit(1);
+        if (!activation) return null;
         const passwordVisible = settings.pppoe.showPasswordsInPortal;
         return {
             activationId: provisioned.activationId,
             username: provisioned.username,
             password: passwordVisible ? provisioned.password : null,
             passwordVisible,
+            activatedAt: activation.activatedAt.toISOString(),
+            expireAt: activation.expireAt.toISOString(),
+            scheduled: activation.activatedAt.getTime() > Date.now(),
         };
     } catch (err) {
         logger.error('PPPoE payment activation failed', {

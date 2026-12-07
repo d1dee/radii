@@ -1,6 +1,7 @@
-import { Button, Loader, Stack, Text } from '@mantine/core';
+import { Button, Stack, Text } from '@mantine/core';
 import { useEffect, useRef } from 'react';
 import type { OrderResult } from '../../lib/api.ts';
+import { ResourceLoader } from '../LoadingDialog.tsx';
 
 import { IoMdDoneAll } from 'react-icons/io';
 
@@ -33,7 +34,7 @@ export function PaymentSuccess({
     if (activation) {
         return (
             <Stack align='center' gap='lg' p='md' ta='center'>
-                <Loader size='xl' color='grape' />
+                <ResourceLoader label='Connecting you to the internet...' />
                 <Text size='lg' fw={600} c='green'>
                     {successMessage}
                 </Text>

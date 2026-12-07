@@ -48,7 +48,7 @@ export function RegisterModal({
                 </Text>
 
                 {mode === 'reset' ? (
-                    <ResetPinForm key='reset' onModeChange={onModeChange} />
+                    <ResetPinForm key='reset' onBackToLogin={() => onModeChange('login')} />
                 ) : (
                     <RegisterForm
                         key={mode}
@@ -59,11 +59,13 @@ export function RegisterModal({
                     />
                 )}
 
-                <Divider label='or' />
+                {mode !== 'reset' ? <Divider label='or' /> : null}
 
-                <Button variant='default' onClick={switchMode}>
-                    {mode === 'login' ? 'Register' : 'Login'}
-                </Button>
+                {mode !== 'reset' ? (
+                    <Button variant='default' onClick={switchMode}>
+                        {mode === 'login' ? 'Register' : 'Login'}
+                    </Button>
+                ) : null}
 
                 {mode === 'login' ? (
                     <Button

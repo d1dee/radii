@@ -4,7 +4,6 @@ import {
     Card,
     Center,
     Group,
-    Loader,
     Modal,
     MultiSelect,
     Select,
@@ -28,15 +27,16 @@ import {
 } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
 
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageLayout } from '@/components/Layout/PageLayout';
-import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { PackageDetailsDrawer } from '@/components/Packages/PackageDetailsDrawer';
+import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import {
     SortableTableHeader,
     type SortDirection,
 } from '@/components/SortableTableHeader';
-import { TablePagination } from '@/components/TablePagination';
 import { TableFilters } from '@/components/TableFilters';
+import { TablePagination } from '@/components/TablePagination';
 import { TableRowActions } from '@/components/TableRowActions';
 import {
     archiveAdminPackage,
@@ -61,6 +61,7 @@ import {
 import { notifyResult } from '@/lib/notify';
 import { tableRowNumber, useTablePageSize } from '@/lib/pagination';
 import { useAdminSettings } from '@/lib/settings';
+import { useRememberedState } from '@/lib/tableState';
 
 function SummaryCard({
     label,
@@ -100,8 +101,14 @@ export default function PackagesPage() {
         settings.dashboard.perPage,
         loaded,
     );
-    const [typeFilter, setTypeFilter] = useState<PackageType | null>(null);
-    const [categoryFilter, setCategoryFilter] = useState<string[]>([]);
+    const [typeFilter, setTypeFilter] = useRememberedState<PackageType | null>(
+        'packages.type',
+        null,
+    );
+    const [categoryFilter, setCategoryFilter] = useRememberedState<string[]>(
+        'packages.categories',
+        [],
+    );
     const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
     const [categoryError, setCategoryError] = useState<string | null>(null);
     const [packages, setPackages] = useState<PackageRow[]>([]);
@@ -113,13 +120,19 @@ export default function PackagesPage() {
     const [archiveTarget, setArchiveTarget] = useState<PackageRow | null>(null);
     const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useRememberedState('packages.search', '');
     const [debouncedSearch] = useDebouncedValue(search, 300);
-    const [archived, setArchived] = useState<
+    const [archived, setArchived] = useRememberedState<
         'current' | 'archived' | 'all'
-    >('current');
-    const [sortBy, setSortBy] = useState<PackageSortKey | null>(null);
-    const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+    >('packages.archived', 'current');
+    const [sortBy, setSortBy] = useRememberedState<PackageSortKey | null>(
+        'packages.sortBy',
+        null,
+    );
+    const [sortDirection, setSortDirection] = useRememberedState<SortDirection>(
+        'packages.sortDirection',
+        'asc',
+    );
     const loadRequest = useRef(0);
 
     useEffect(() => {
@@ -184,14 +197,7 @@ export default function PackagesPage() {
 
     useEffect(() => {
         setPage(1);
-    }, [
-        typeFilter,
-        debouncedSearch,
-        archived,
-        sortBy,
-        sortDirection,
-        perPage,
-    ]);
+    }, [typeFilter, debouncedSearch, archived, sortBy, sortDirection, perPage]);
 
     const handleSort = (key: PackageSortKey, direction: SortDirection) => {
         setSortBy(key);
@@ -342,7 +348,9 @@ export default function PackagesPage() {
                         placeholder='Categories'
                         searchable
                         clearable
-                        clearButtonProps={{ 'aria-label': 'Clear category filter' }}
+                        clearButtonProps={{
+                            'aria-label': 'Clear category filter',
+                        }}
                         data={categoryOptions}
                         value={categoryFilter}
                         onChange={(values) => {
@@ -382,7 +390,7 @@ export default function PackagesPage() {
 
                 {loading ? (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading packages' />
                     </Center>
                 ) : error ? (
                     <Text c='red'>{error}</Text>
@@ -443,7 +451,6 @@ export default function PackagesPage() {
                                     />
                                     <Table.Th>Rate up/down</Table.Th>
                                     <Table.Th>Quota up/down</Table.Th>
-                                    <Table.Th>Expiry</Table.Th>
                                     <SortableTableHeader
                                         label='Status'
                                         width={100}
@@ -478,11 +485,19 @@ export default function PackagesPage() {
                                                 fz='sm'
                                                 fw={500}
                                                 maw={220}
-                                                style={{ display: 'block', minWidth: 0 }}
+                                                style={{
+                                                    display: 'block',
+                                                    minWidth: 0,
+                                                }}
                                                 title={pkg.title}
                                                 aria-label={`View details for ${formatPackageTitle(pkg.title, pkg.category)}`}
                                             >
-                                                <Text size='sm' fw={500} truncate maw={220}>
+                                                <Text
+                                                    size='sm'
+                                                    fw={500}
+                                                    truncate
+                                                    maw={220}
+                                                >
                                                     {pkg.title}
                                                 </Text>
                                             </UnstyledButton>
@@ -502,7 +517,12 @@ export default function PackagesPage() {
                                             </Badge>
                                         </Table.Td>
                                         <Table.Td>
-                                            <Text size='sm' truncate maw={220} title={pkg.category}>
+                                            <Text
+                                                size='sm'
+                                                truncate
+                                                maw={220}
+                                                title={pkg.category}
+                                            >
                                                 {pkg.category}
                                             </Text>
                                         </Table.Td>
@@ -510,50 +530,90 @@ export default function PackagesPage() {
                                             {formatPackagePrice(pkg.price)}
                                         </Table.Td>
                                         <Table.Td>
-                                            {formatSeconds(
-                                                pkg.sessionLength * 60,
-                                            )}
+                                            <Stack gap={0}>
+                                                <Text size='sm'>
+                                                    {formatSeconds(
+                                                        pkg.sessionLength * 60,
+                                                    )}
+                                                </Text>
+                                                {pkg.noExpiry ? (
+                                                    <Badge
+                                                        color='red'
+                                                        size='xs'
+                                                        variant='light'
+                                                        w='80px'
+                                                    >
+                                                        No Expiry
+                                                    </Badge>
+                                                ) : null}
+                                            </Stack>
                                         </Table.Td>
                                         <Table.Td>{pkg.maxDevices}</Table.Td>
                                         <Table.Td>
-                                            {formatPackageRate(pkg.uploadRate)}{' '}
-                                            /{' '}
-                                            {formatPackageRate(
-                                                pkg.downloadRate,
-                                            )}
+                                            <Stack gap={0}>
+                                                <Text size='sm'>
+                                                    {formatPackageRate(
+                                                        pkg.uploadRate,
+                                                    )}{' '}
+                                                    /{' '}
+                                                    {formatPackageRate(
+                                                        pkg.downloadRate,
+                                                    )}
+                                                </Text>
+                                                <Text size='xs' c='dimmed'>
+                                                    {pkg.fairUsageLimit > 0
+                                                        ? `${formatPackageRate(pkg.fairUsageUploadRate)} / ${formatPackageRate(pkg.fairUsageDownloadRate)}`
+                                                        : 'Disabled'}
+                                                </Text>
+                                            </Stack>
                                         </Table.Td>
                                         <Table.Td>
-                                            {formatPackageQuota(
-                                                pkg.uploadQuota,
-                                            )}{' '}
-                                            /{' '}
-                                            {formatPackageQuota(
-                                                pkg.downloadQuota,
-                                            )}
-                                        </Table.Td>
-                                        <Table.Td>
-                                            {pkg.noExpiry
-                                                ? 'No Expiry'
-                                                : 'Expires'}
+                                            <Stack gap={0}>
+                                                <Text size='sm'>
+                                                    {formatPackageQuota(
+                                                        pkg.uploadQuota,
+                                                    )}{' '}
+                                                    /{' '}
+                                                    {formatPackageQuota(
+                                                        pkg.downloadQuota,
+                                                    )}
+                                                </Text>
+                                                <Text size='xs' c='dimmed'>
+                                                    {pkg.fairUsageLimit > 0
+                                                        ? `${formatPackageQuota(pkg.fairUsageLimit)} / ${pkg.fairUsageWindowUnit === 'session' ? 'session' : `${pkg.fairUsageWindowValue} ${pkg.fairUsageWindowUnit}`}`
+                                                        : 'Disabled'}
+                                                </Text>
+                                            </Stack>
                                         </Table.Td>
                                         <Table.Td>
                                             <Badge
-                                                color={pkg.archivedAt ? 'gray' : 'green'}
+                                                color={
+                                                    pkg.archivedAt
+                                                        ? 'gray'
+                                                        : 'green'
+                                                }
                                                 variant='light'
                                             >
-                                                {pkg.archivedAt ? 'Archived' : 'Current'}
+                                                {pkg.archivedAt
+                                                    ? 'Archived'
+                                                    : 'Current'}
                                             </Badge>
                                         </Table.Td>
                                         <Table.Td className='admin-table-actions'>
                                             <TableRowActions
-                                                gap='xs'
                                                 actions={
                                                     pkg.archivedAt
                                                         ? [
                                                               {
                                                                   label: 'Restore package',
                                                                   ariaLabel: `Restore ${formatPackageTitle(pkg.title, pkg.category)}`,
-                                                                  icon: <MdRestore size={16} />,
+                                                                  icon: (
+                                                                      <MdRestore
+                                                                          size={
+                                                                              16
+                                                                          }
+                                                                      />
+                                                                  ),
                                                                   loading:
                                                                       actionBusyId ===
                                                                       pkg.id,
@@ -567,14 +627,28 @@ export default function PackagesPage() {
                                                               {
                                                                   label: 'Edit package',
                                                                   ariaLabel: `Edit ${formatPackageTitle(pkg.title, pkg.category)}`,
-                                                                  icon: <MdEdit size={16} />,
+                                                                  icon: (
+                                                                      <MdEdit
+                                                                          size={
+                                                                              16
+                                                                          }
+                                                                      />
+                                                                  ),
                                                                   onClick: () =>
-                                                                      handleEdit(pkg),
+                                                                      handleEdit(
+                                                                          pkg,
+                                                                      ),
                                                               },
                                                               {
                                                                   label: 'Archive package',
                                                                   ariaLabel: `Archive ${formatPackageTitle(pkg.title, pkg.category)}`,
-                                                                  icon: <MdArchive size={16} />,
+                                                                  icon: (
+                                                                      <MdArchive
+                                                                          size={
+                                                                              16
+                                                                          }
+                                                                      />
+                                                                  ),
                                                                   color: 'red',
                                                                   onClick: () =>
                                                                       openArchiveModal(

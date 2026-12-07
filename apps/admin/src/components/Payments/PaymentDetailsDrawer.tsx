@@ -13,6 +13,7 @@ import {
     Title,
 } from '@mantine/core';
 import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 
@@ -253,7 +254,7 @@ export function PaymentDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !payment || !statusBadge ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading payment details' />
                 </Center>
             ) : (
                 <Stack gap='lg'>
@@ -370,7 +371,10 @@ export function PaymentDetailsDrawer({
                         ) : null}
                     </Grid>
 
-                    <Divider label='Provider references' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Provider references</Title>}
+                        labelPosition='left'
+                    />
 
                     <Grid>
                         <Grid.Col span={{ base: 12, sm: 6 }}>
@@ -401,7 +405,10 @@ export function PaymentDetailsDrawer({
                         </Grid.Col>
                     </Grid>
 
-                    <Divider label='Payment events' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Payment events</Title>}
+                        labelPosition='left'
+                    />
 
                     <Text size='xs' c='dimmed'>
                         Raw callback payloads and customer-sensitive provider

@@ -1,24 +1,20 @@
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
-import '@mantine/dates/styles.css';
-import '@mantine/charts/styles.css';
 import '@radii/ui/fonts.css';
 import './admin.css';
 
-import { Center, Loader, MantineProvider } from '@mantine/core';
+import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { lazy, Suspense } from 'react';
 import {
     createBrowserRouter,
     createRoutesFromElements,
-    Outlet,
     Route,
     RouterProvider,
 } from 'react-router-dom';
 
 import { RequireAdmin } from '@/components/Auth/RequireAdmin';
-import { AppLayout } from '@/components/Layout/AppLayout';
-import { SettingsProvider } from '@/lib/settings';
+import { LoadingContent } from '@/components/Layout/LoadingContent';
 import { adminCssVariables, adminTheme } from './theme';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
@@ -30,6 +26,7 @@ const PackagesPage = lazy(() => import('@/pages/PackagesPage'));
 const PaymentsPage = lazy(() => import('@/pages/PaymentsPage'));
 const AgentAccountingPage = lazy(() => import('@/pages/AgentAccountingPage'));
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
+const MessagingPage = lazy(() => import('@/pages/MessagingPage'));
 const SessionsPage = lazy(() => import('@/pages/SessionsPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const UsersPage = lazy(() => import('@/pages/UsersPage'));
@@ -39,6 +36,9 @@ const ForgotPasswordPage = lazy(
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'));
 const VerifyEmailPage = lazy(() => import('@/pages/auth/VerifyEmailPage'));
+const AuthenticatedLayout = lazy(
+    () => import('@/components/Layout/AuthenticatedLayout'),
+);
 
 const router = createBrowserRouter(
     createRoutesFromElements(
@@ -52,11 +52,9 @@ const router = createBrowserRouter(
                 path='/'
                 element={
                     <RequireAdmin>
-                        <SettingsProvider>
-                            <AppLayout>
-                                <Outlet />
-                            </AppLayout>
-                        </SettingsProvider>
+                        <Suspense fallback={<LoadingContent fullPage />}>
+                            <AuthenticatedLayout />
+                        </Suspense>
                     </RequireAdmin>
                 }
             >
@@ -67,6 +65,7 @@ const router = createBrowserRouter(
                 <Route path='agent-accounting/:agentId' element={<AgentAccountingPage />} />
                 <Route path='sessions' element={<SessionsPage />} />
                 <Route path='reports' element={<ReportsPage />} />
+                <Route path='messaging' element={<MessagingPage />} />
                 <Route path='packages' element={<PackagesPage />} />
                 <Route path='packages/portal' element={<PackagePortalPage />} />
                 <Route path='packages/add' element={<PackageFormPage />} />
@@ -92,13 +91,7 @@ export default function App() {
             defaultColorScheme='auto'
         >
             <Notifications />
-            <Suspense
-                fallback={
-                    <Center mih='100vh'>
-                        <Loader />
-                    </Center>
-                }
-            >
+            <Suspense fallback={<LoadingContent fullPage />}>
                 <RouterProvider router={router} />
             </Suspense>
         </MantineProvider>

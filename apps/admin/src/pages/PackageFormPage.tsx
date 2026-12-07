@@ -10,7 +10,6 @@ import {
     Grid,
     Group,
     Input,
-    Loader,
     Modal,
     MultiSelect,
     NumberInput,
@@ -47,6 +46,7 @@ import {
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PackageTargeting } from '@/components/Packages/PackageTargeting';
 import {
     createPackage,
@@ -195,13 +195,13 @@ function MeasurementInput({
 }
 
 // Session length is entered in a human-friendly unit and stored as minutes.
-// A month is normalized to 30 days (43200 minutes).
+// A month is normalized to 30.5 days (43920 minutes).
 const LENGTH_UNITS = [
     { value: 'minutes', label: 'Minutes', minutes: 1 },
     { value: 'hours', label: 'Hours', minutes: 60 },
     { value: 'days', label: 'Days', minutes: 1440 },
     { value: 'weeks', label: 'Weeks', minutes: 10080 },
-    { value: 'months', label: 'Months', minutes: 43200 },
+    { value: 'months', label: 'Months', minutes: 43920 },
 ] as const;
 
 type LengthUnit = (typeof LENGTH_UNITS)[number]['value'];
@@ -621,7 +621,7 @@ function PackageEditor({
                 <Container size='xl' mx={0} px={0} w='100%'>
                     <Paper withBorder p='lg' radius='md'>
                         <Center py='xl'>
-                            <Loader />
+                            <ResourceLoader label='Loading package' />
                         </Center>
                     </Paper>
                 </Container>
@@ -1097,7 +1097,11 @@ function PackageEditor({
                                                     </Alert>
                                                 )}
                                             <Divider
-                                                label='Connection speed'
+                                                label={
+                                                    <Title order={5}>
+                                                        Connection speed
+                                                    </Title>
+                                                }
                                                 labelPosition='left'
                                             />
                                             <Grid>
@@ -1161,7 +1165,11 @@ function PackageEditor({
                                                 </Grid.Col>
                                             </Grid>
                                             <Divider
-                                                label='Data allowance'
+                                                label={
+                                                    <Title order={5}>
+                                                        Data allowance
+                                                    </Title>
+                                                }
                                                 labelPosition='left'
                                             />
                                             <Grid>

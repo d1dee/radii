@@ -10,7 +10,7 @@ import type {
     PppoeServiceConfig,
     Quota,
 } from '@radii/shared';
-import { ApiErrorType } from '@radii/shared';
+import { ApiErrorType } from '@radii/shared/src/consts/errors';
 import { apiLogger } from './logging.ts';
 
 export type Client = {
@@ -104,6 +104,19 @@ export function rotateClientPassword(accountId: string) {
 export function getStatus(accountId: string) {
     return request<Array<Quota>>(
         `/status?account=${encodeURIComponent(accountId)}`,
+    );
+}
+
+export function activateScheduledPackage(accountId: string, activationId: string, nasDeviceId: string) {
+    return request<{
+        activationId: string;
+        activatedAt: string;
+        expireAt: string;
+        reconnectPending: boolean;
+    }>(
+        withNas(`/clients/${encodeURIComponent(accountId)}/activations/${encodeURIComponent(activationId)}/activate`, nasDeviceId),
+        {},
+        { method: 'POST' },
     );
 }
 
@@ -339,7 +352,7 @@ export function login(body: { phoneNumber: string; pin: string }) {
 
 // Forget-PIN: request a 6-digit SMS reset code, then redeem it for a new PIN.
 export function forgotPin(body: { phoneNumber: string }) {
-    return request('/forgot-pin', body, { method: 'POST' });
+    return request(withNas('/forgot-pin'), body, { method: 'POST' });
 }
 
 export function resetPin(body: {

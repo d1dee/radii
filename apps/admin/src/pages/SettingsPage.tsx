@@ -5,25 +5,41 @@ import {
     Button,
     Card,
     Center,
+    Checkbox,
+    Code,
+    Combobox,
     Container,
     Divider,
+    Fieldset,
     Grid,
     Group,
-    Loader,
     Modal,
     NumberInput,
+    Paper,
     PasswordInput,
+    Scroller,
     SegmentedControl,
     Select,
     Stack,
     Switch,
     Text,
     TextInput,
+    Textarea,
     Title,
+    UnstyledButton,
+    useCombobox,
 } from '@mantine/core';
 import { createFormContext, schemaResolver, useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
-import { adminSettingsSchema, type AdminSettings } from '@shared/index';
+import {
+    adminSettingsSchema,
+    defaultPppoeExpiryReminderTemplate,
+    pppoeExpiryReminderPlaceholders,
+    pppoeExpiryReminderTemplateSchema,
+    renderPppoeExpiryReminderTemplate,
+    type AdminSettings,
+    type PppoeExpiryReminderValues,
+} from '@shared/index';
 import {
     createContext,
     useCallback,
@@ -40,11 +56,19 @@ import {
 } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
+import {
+    getWhatsAppConfig,
+    updateWhatsAppConfig,
+    type WhatsAppConfig,
+} from '@/lib/api';
 import { previewDateTime } from '@/lib/format';
 import { fuseOptionsFilter } from '@/lib/fuseOptionsFilter';
 import { useAdminSettings } from '@/lib/settings';
 import { settingsCategories } from '@/lib/settingsCategories';
+import { isWhatsAppConfig, validateWhatsAppConfig } from '@/lib/whatsapp';
 import { TbInfoTriangle } from 'react-icons/tb';
+import classes from './SettingsPage.module.css';
 
 const SettingsDraftContext = createContext<
     (category: string, dirty: boolean, saving: boolean) => void
@@ -60,12 +84,19 @@ function useSettingsDraft(category: string, dirty: boolean, saving: boolean) {
 
 const sections = {
     general: [AppearanceSection, DashboardSection, ContactsSection],
-    packages: [PackagesSection, PppoeSection],
+    packages: [PackagesSection, PppoeSection, PppoeExpiryReminderSection],
     payments: [MpesaSection],
 };
 
-type CategoryId = (typeof settingsCategories)[number]['id'];
-type CategoryFormValues = Omit<AdminSettings, 'dashboard' | 'packages'> & {
+type PreferenceCategory = Exclude<
+    (typeof settingsCategories)[number],
+    { id: 'messaging' }
+>;
+type CategoryId = PreferenceCategory['id'];
+type CategoryFormValues = Omit<
+    AdminSettings,
+    'dashboard' | 'packages' | 'messaging'
+> & {
     dashboard: {
         usageRefreshSeconds: number | '';
         defaultRangeDays: string;
@@ -74,6 +105,18 @@ type CategoryFormValues = Omit<AdminSettings, 'dashboard' | 'packages'> & {
     packages: {
         noExpiryValidityMonths: number | '';
         pppoeConnectionFeeAmount: number | '';
+    };
+    messaging: Omit<
+        AdminSettings['messaging'],
+        'pppoeExpiryReminderSchedule'
+    > & {
+        pppoeExpiryReminderSchedule: Omit<
+            AdminSettings['messaging']['pppoeExpiryReminderSchedule'],
+            'leadTimeHours' | 'remainingPercentage'
+        > & {
+            leadTimeDays: number | string;
+            remainingPercentage: number | string;
+        };
     };
 };
 
@@ -103,6 +146,21 @@ function settingsFormValues(settings: AdminSettings): CategoryFormValues {
             ...settings.packages,
             noExpiryValidityMonths:
                 settings.packages.noExpiryValidityMonths ?? '',
+        },
+        messaging: {
+            ...settings.messaging,
+            pppoeExpiryReminderSchedule: {
+                enabled:
+                    settings.messaging.pppoeExpiryReminderSchedule.enabled,
+                timingMode:
+                    settings.messaging.pppoeExpiryReminderSchedule.timingMode,
+                remainingPercentage:
+                    settings.messaging.pppoeExpiryReminderSchedule
+                        .remainingPercentage,
+                leadTimeDays:
+                    settings.messaging.pppoeExpiryReminderSchedule
+                        .leadTimeHours / 24,
+            },
         },
     };
 }
@@ -146,6 +204,29 @@ function categorySettings(values: CategoryFormValues, category: CategoryId) {
                             : values.packages.pppoeConnectionFeeAmount,
                 },
                 pppoe: values.pppoe,
+                messaging: {
+                    pppoeExpiryReminderTemplate:
+                        values.messaging.pppoeExpiryReminderTemplate,
+                    pppoeExpiryReminderSchedule: {
+                        enabled:
+                            values.messaging.pppoeExpiryReminderSchedule
+                                .enabled,
+                        timingMode:
+                            values.messaging.pppoeExpiryReminderSchedule
+                                .timingMode,
+                        remainingPercentage:
+                            values.messaging.pppoeExpiryReminderSchedule
+                                .remainingPercentage,
+                        leadTimeHours:
+                            typeof values.messaging
+                                .pppoeExpiryReminderSchedule.leadTimeDays ===
+                            'number'
+                                ? values.messaging.pppoeExpiryReminderSchedule
+                                      .leadTimeDays * 24
+                                : values.messaging.pppoeExpiryReminderSchedule
+                                      .leadTimeDays,
+                    },
+                },
             };
         case 'payments':
             return {
@@ -167,15 +248,15 @@ const categorySchemas = {
         dashboard: true,
         contacts: true,
     }),
-    packages: adminSettingsSchema.pick({ packages: true, pppoe: true }),
+    packages: adminSettingsSchema.pick({
+        packages: true,
+        pppoe: true,
+        messaging: true,
+    }),
     payments: adminSettingsSchema.pick({ mpesa: true }),
 };
 
-function CategoryForm({
-    category,
-}: {
-    category: (typeof settingsCategories)[number];
-}) {
+function CategoryForm({ category }: { category: PreferenceCategory }) {
     const { settings, saveSettings } = useAdminSettings();
     const isSaving = useContext(SettingsSavingContext);
     const [saving, setSaving] = useState(false);
@@ -233,25 +314,23 @@ function CategoryForm({
             <CategoryFormProvider form={form}>
                 <form onSubmit={form.onSubmit(handleSubmit)}>
                     <Stack gap='xl'>
-                        <Group justify='space-between'>
-                            <Title order={3} size='h4'>
-                                {category.label}
-                            </Title>
-                            <Badge
-                                color={dirty ? 'yellow' : 'gray'}
-                                variant='light'
-                                role='status'
-                            >
-                                {saving
-                                    ? 'Saving changes'
-                                    : dirty
-                                      ? 'Unsaved changes'
-                                      : 'All changes saved'}
-                            </Badge>
-                        </Group>
                         {sections[category.id].map((Section, index) => (
                             <Box key={index}>
-                                {index > 0 && <Divider mb='xl' />}
+                                {index === 0 && (
+                                    <Badge
+                                        color={dirty ? 'yellow' : 'gray'}
+                                        variant='light'
+                                        role='status'
+                                        ml='sm'
+                                        style={{ float: 'right' }}
+                                    >
+                                        {saving
+                                            ? 'Saving changes'
+                                            : dirty
+                                              ? 'Unsaved changes'
+                                              : 'All changes saved'}
+                                    </Badge>
+                                )}
                                 <Section />
                             </Box>
                         ))}
@@ -283,6 +362,378 @@ function CategoryForm({
                     </Stack>
                 </form>
             </CategoryFormProvider>
+        </Card>
+    );
+}
+
+function WhatsAppSettingsForm() {
+    const isSaving = useContext(SettingsSavingContext);
+    const [config, setConfig] = useState<WhatsAppConfig | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
+    const [revision, setRevision] = useState(0);
+    const [hasReplacementKey, setHasReplacementKey] = useState(false);
+    const apiKeyInput = useRef<HTMLInputElement>(null);
+    const operation = useRef<AbortController | null>(null);
+    const form = useForm({
+        initialValues: {
+            baseUrl: '',
+            useGlobalConfig: false,
+            clearApiKey: false,
+            safety: {
+                minDelaySeconds: 30,
+                maxDelaySeconds: 60,
+                perContactHourlyLimit: 4,
+            },
+        },
+    });
+    const dirty = form.isDirty() || hasReplacementKey;
+    useSettingsDraft('messaging', dirty, saving);
+
+    function clearKey() {
+        if (apiKeyInput.current) apiKeyInput.current.value = '';
+        setHasReplacementKey(false);
+    }
+
+    function resetConfig(saved: WhatsAppConfig) {
+        const values = {
+            baseUrl: saved.baseUrl,
+            useGlobalConfig: saved.useGlobalConfig,
+            clearApiKey: false,
+            safety: saved.safety,
+        };
+        form.setValues(values);
+        form.resetDirty(values);
+        form.clearErrors();
+        clearKey();
+    }
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setLoading(true);
+        void getWhatsAppConfig(controller.signal).then((result) => {
+            if (controller.signal.aborted) return;
+            if (result.success && isWhatsAppConfig(result.data)) {
+                setConfig(result.data);
+                resetConfig(result.data);
+                setError('');
+            } else {
+                setError(
+                    result.success
+                        ? 'The server returned invalid configuration.'
+                        : result.message,
+                );
+            }
+            setLoading(false);
+        });
+        return () => controller.abort();
+    }, [revision]);
+
+    useEffect(() => () => operation.current?.abort(), []);
+
+    async function saveConfig() {
+        if (operation.current || isSaving || !config || loading || !dirty)
+            return;
+        const input = {
+            useGlobalConfig: form.values.useGlobalConfig,
+            safety: form.values.safety,
+            // Global mode preserves the server's saved private settings.
+            ...(!form.values.useGlobalConfig
+                ? {
+                      baseUrl: form.values.baseUrl,
+                      apiKey: apiKeyInput.current?.value || undefined,
+                      clearApiKey: form.values.clearApiKey,
+                  }
+                : {}),
+        };
+        const validation = validateWhatsAppConfig(input);
+        if (validation) {
+            setError(validation);
+            notifySaved('Could not save Messaging', false, validation);
+            return;
+        }
+        const replacingKey = Boolean(input.apiKey);
+        const controller = new AbortController();
+        operation.current = controller;
+        setSaving(true);
+        setError('');
+        // Credentials never enter form snapshots or remain in the input after submission.
+        clearKey();
+        try {
+            const pending = updateWhatsAppConfig(input, controller.signal);
+            delete input.apiKey;
+            const result = await pending;
+            if (controller.signal.aborted) return;
+            if (result.success && isWhatsAppConfig(result.data)) {
+                setConfig(result.data);
+                resetConfig(result.data);
+                notifySaved('Messaging saved', true);
+            } else {
+                const message = `${result.success ? 'The server returned invalid configuration.' : result.message}${replacingKey ? ' Re-enter the replacement API key before retrying.' : ''}`;
+                setError(message);
+                notifySaved('Could not save Messaging', false, message);
+            }
+        } finally {
+            if (!controller.signal.aborted) {
+                operation.current = null;
+                setSaving(false);
+            }
+        }
+    }
+
+    return (
+        <Card p={{ base: 'md', sm: 'lg' }} radius='md' withBorder>
+            <form
+                onSubmit={form.onSubmit(() => void saveConfig())}
+                autoComplete='off'
+            >
+                <Stack gap='xl'>
+                    <Box>
+                        <Badge
+                            color={dirty ? 'yellow' : 'gray'}
+                            variant='light'
+                            role='status'
+                            ml='sm'
+                            style={{ float: 'right' }}
+                        >
+                            {loading
+                                ? 'Loading configuration'
+                                : saving
+                                  ? 'Saving changes'
+                                  : dirty
+                                    ? 'Unsaved changes'
+                                    : config
+                                      ? 'All changes saved'
+                                      : 'Configuration unavailable'}
+                        </Badge>
+                        <SectionHeader
+                            title='WAHA configuration'
+                            description='Use your own WAHA server for this admin account. Global configuration is only used when explicitly selected.'
+                        />
+                        <Stack>
+                            {config && (
+                                <Badge
+                                    color={config.configured ? 'blue' : 'gray'}
+                                    w='fit-content'
+                                >
+                                    {config.useGlobalConfig
+                                        ? 'Global configuration'
+                                        : 'Admin configuration'}
+                                </Badge>
+                            )}
+                            {loading && (
+                                <Group>
+                                    <Box w={52}>
+                                        <ResourceLoader label='Loading WAHA configuration' />
+                                    </Box>
+                                    <Text size='sm' role='status'>
+                                        Loading configuration...
+                                    </Text>
+                                </Group>
+                            )}
+                            {error && (
+                                <Alert
+                                    color='red'
+                                    title='Configuration error'
+                                    role='alert'
+                                >
+                                    {error}
+                                </Alert>
+                            )}
+                            {!config && !loading && (
+                                <Button
+                                    variant='default'
+                                    onClick={() => setRevision((n) => n + 1)}
+                                >
+                                    Retry configuration
+                                </Button>
+                            )}
+                            <Fieldset
+                                disabled={
+                                    !config || loading || isSaving || saving
+                                }
+                                variant='unstyled'
+                            >
+                                <Stack>
+                                    <Switch
+                                        label='Use global configuration'
+                                        description='Use the WAHA URL and API key from the server environment. Your private URL and saved key remain stored.'
+                                        {...form.getInputProps(
+                                            'useGlobalConfig',
+                                            { type: 'checkbox' },
+                                        )}
+                                        onChange={(event) => {
+                                            form.setFieldValue(
+                                                'useGlobalConfig',
+                                                event.currentTarget.checked,
+                                            );
+                                            clearKey();
+                                        }}
+                                    />
+                                    {config && !config.globalConfigured && (
+                                        <Alert
+                                            color='yellow'
+                                            title='Global configuration unavailable'
+                                        >
+                                            The server environment does not have
+                                            a complete WAHA configuration.
+                                            Selecting it will leave messaging
+                                            unavailable.
+                                        </Alert>
+                                    )}
+                                    <TextInput
+                                        label='Private WAHA URL'
+                                        description='HTTP(S) origin only, for example https://waha.example.com or http://192.168.1.10:3000. Leave empty to clear the saved URL.'
+                                        maxLength={2048}
+                                        disabled={form.values.useGlobalConfig}
+                                        autoComplete='off'
+                                        {...form.getInputProps('baseUrl')}
+                                    />
+                                    <PasswordInput
+                                        ref={apiKeyInput}
+                                        label='Private WAHA API key'
+                                        description='Enter a replacement key, or leave blank to keep the saved key. Key entry is cleared when saving or switching modes.'
+                                        placeholder={
+                                            config?.apiKeyPreview ?? undefined
+                                        }
+                                        classNames={{
+                                            innerInput:
+                                                classes.privateApiKeyInput,
+                                        }}
+                                        autoComplete='new-password'
+                                        maxLength={4096}
+                                        disabled={
+                                            form.values.useGlobalConfig ||
+                                            form.values.clearApiKey
+                                        }
+                                        onChange={(event) =>
+                                            setHasReplacementKey(
+                                                event.currentTarget.value
+                                                    .length > 0,
+                                            )
+                                        }
+                                    />
+                                    <Text
+                                        size='sm'
+                                        role='status'
+                                        c={
+                                            config?.hasApiKey
+                                                ? 'green'
+                                                : 'orange'
+                                        }
+                                    >
+                                        {config?.hasApiKey
+                                            ? 'A private API key is saved.'
+                                            : 'No private API key is saved.'}
+                                    </Text>
+                                    <Checkbox
+                                        label='Remove saved private API key on save'
+                                        disabled={
+                                            form.values.useGlobalConfig ||
+                                            !config?.hasApiKey
+                                        }
+                                        {...form.getInputProps('clearApiKey', {
+                                            type: 'checkbox',
+                                        })}
+                                        onChange={(event) => {
+                                            form.setFieldValue(
+                                                'clearApiKey',
+                                                event.currentTarget.checked,
+                                            );
+                                            clearKey();
+                                        }}
+                                    />
+                                    <SectionHeader
+                                        title='Sending protection'
+                                        description='Random pacing applies to single and bulk messages, including queued system messages. These controls reduce risk; they cannot guarantee WhatsApp will not block an account.'
+                                    />
+                                    <Grid>
+                                        <Grid.Col span={{ base: 12, sm: 6 }}>
+                                            <NumberInput
+                                                label='Minimum delay (seconds)'
+                                                description='Minimum wait between messages; can be 0 seconds.'
+                                                min={0}
+                                                max={3599}
+                                                allowDecimal={false}
+                                                {...form.getInputProps(
+                                                    'safety.minDelaySeconds',
+                                                )}
+                                            />
+                                        </Grid.Col>
+                                        <Grid.Col span={{ base: 12, sm: 6 }}>
+                                            <NumberInput
+                                                label='Maximum delay (seconds)'
+                                                description='Greater than the minimum; a random delay is chosen each time.'
+                                                min={31}
+                                                max={3600}
+                                                allowDecimal={false}
+                                                {...form.getInputProps(
+                                                    'safety.maxDelaySeconds',
+                                                )}
+                                            />
+                                        </Grid.Col>
+                                        <Grid.Col span={{ base: 12, sm: 6 }}>
+                                            <NumberInput
+                                                label='Messages per contact per hour'
+                                                description='Maximum of four send attempts to the same contact per rolling hour.'
+                                                min={1}
+                                                max={4}
+                                                allowDecimal={false}
+                                                {...form.getInputProps(
+                                                    'safety.perContactHourlyLimit',
+                                                )}
+                                            />
+                                        </Grid.Col>
+                                    </Grid>
+                                    <Text size='sm' c='dimmed'>
+                                        Restriction detection is always enabled.
+                                        Sending pauses when WAHA reports a
+                                        restriction, including reachout
+                                        timelocks (463) and message caps (475).
+                                        Do not restart, log out or re-pair to
+                                        bypass restrictions. Changes apply to
+                                        subsequent send attempts without
+                                        clearing queued messages. OTP messages
+                                        take priority over other queued
+                                        messages; there are no hour-long batch
+                                        breaks.
+                                    </Text>
+                                </Stack>
+                            </Fieldset>
+                        </Stack>
+                    </Box>
+                    <Divider />
+                    <Group justify='flex-end'>
+                        <Button
+                            type='button'
+                            variant='default'
+                            disabled={!dirty || isSaving || saving || !config}
+                            w={{ base: '100%', sm: 'auto' }}
+                            onClick={() => {
+                                if (config) resetConfig(config);
+                                setError('');
+                            }}
+                        >
+                            Reset changes
+                        </Button>
+                        <Button
+                            type='submit'
+                            loading={saving}
+                            disabled={
+                                !dirty ||
+                                isSaving ||
+                                saving ||
+                                loading ||
+                                !config
+                            }
+                            w={{ base: '100%', sm: 'auto' }}
+                        >
+                            Save changes
+                        </Button>
+                    </Group>
+                </Stack>
+            </form>
         </Card>
     );
 }
@@ -408,7 +859,7 @@ export default function SettingsPage() {
                 <Container size='md' mx={0} px={0} w='100%'>
                     <Card padding='lg' radius='md'>
                         <Center py='xl'>
-                            <Loader />
+                            <ResourceLoader label='Loading settings' />
                         </Center>
                     </Card>
                 </Container>
@@ -437,7 +888,11 @@ export default function SettingsPage() {
                                     p={0}
                                     style={{ border: 0, minWidth: 0 }}
                                 >
-                                    <CategoryForm category={item} />
+                                    {item.id === 'messaging' ? (
+                                        <WhatsAppSettingsForm />
+                                    ) : (
+                                        <CategoryForm category={item} />
+                                    )}
                                 </Box>
                             );
                         })}
@@ -496,9 +951,11 @@ interface SectionHeaderProps {
 function SectionHeader({ title, description }: SectionHeaderProps) {
     return (
         <>
-            <Title order={4} mb={4}>
-                {title}
-            </Title>
+            <Divider
+                label={<Title order={5}>{title}</Title>}
+                labelPosition='left'
+                mb={4}
+            />
             <Text size='sm' c='dimmed' mb='md'>
                 {description}
             </Text>
@@ -719,7 +1176,7 @@ function PackagesSection() {
                     }}
                     {...form.getInputProps('pppoeConnectionFeeAmount')}
                 />
-                <Divider />
+
                 <NumberInput
                     label='No Expiry validity window (months)'
                     description='How long a hotspot "No Expiry" (time-bank) package stays usable after activation. The customer must consume the session-length time bank within this window. Leave empty to use the server default.'
@@ -749,10 +1206,27 @@ function PppoeSection() {
     return (
         <>
             <SectionHeader
-                title='PPPoE Customer Self-Service'
-                description='Control whether customers can access their PPPoE passwords in the portal.'
+                title='PPPoE Settings'
+                description='Control package renewal timing and customer password access.'
             />
             <Stack gap='md'>
+                <Select
+                    label='Renewal activation'
+                    description='Choose when a newly paid PPPoE package begins.'
+                    data={[
+                        {
+                            value: 'after_previous_expires',
+                            label: 'After previous package expires',
+                        },
+                        {
+                            value: 'immediate',
+                            label: 'Immediately',
+                        },
+                    ]}
+                    allowDeselect={false}
+                    {...form.getInputProps('renewalActivationMode')}
+                />
+
                 <Switch
                     label='Show PPPoE passwords to customers'
                     description='When enabled, customers can reveal, copy, and rotate their PPPoE password. Passwords remain hidden by default.'
@@ -767,6 +1241,257 @@ function PppoeSection() {
                         credential and use it to connect to your network.
                     </Text>
                 </Alert>
+            </Stack>
+        </>
+    );
+}
+
+const pppoeReminderSampleValues: PppoeExpiryReminderValues = {
+    customer_name: 'Alex Maina',
+    username: 'PPP-235343455',
+    account_label: 'Home connection',
+    location: 'Westlands, Nairobi',
+    package_name: 'Home 10 Mbps',
+    expiry_date: '30 Nov 2026',
+    expiry_time: '14:30',
+    amount: 'Ksh 1,500',
+    whatsapp_support: '+254712345678',
+    tel_support: '+254720123456',
+};
+
+function PppoeExpiryReminderSection() {
+    const form = useCategoryForm();
+    const isSaving = useContext(SettingsSavingContext);
+    const schedule = form.values.messaging.pppoeExpiryReminderSchedule;
+    const template = form.values.messaging.pppoeExpiryReminderTemplate;
+    const unitCombobox = useCombobox({
+        onDropdownClose: () => unitCombobox.resetSelectedOption(),
+        onDropdownOpen: () => unitCombobox.selectActiveOption(),
+    });
+    const leadTimeError =
+        form.errors[
+            'messaging.pppoeExpiryReminderSchedule.leadTimeHours'
+        ];
+    const scheduleError = leadTimeError
+        ? 'Enter up to 30 days in whole-hour increments (for example, 0.5 days = 12 hours).'
+        : form.errors[
+              'messaging.pppoeExpiryReminderSchedule.remainingPercentage'
+          ];
+    const parsedTemplate =
+        pppoeExpiryReminderTemplateSchema.safeParse(template);
+
+    return (
+        <>
+            <SectionHeader
+                title='PPPoE Expiry Reminders'
+                description='Schedule automatic WhatsApp reminders and customize the customer message.'
+            />
+            <Stack gap='md'>
+                <Switch
+                    label='Enable expiry reminders'
+                    description='Automatically queue reminders for your active, expiring PPPoE subscriptions.'
+                    {...form.getInputProps(
+                        'messaging.pppoeExpiryReminderSchedule.enabled',
+                        { type: 'checkbox' },
+                    )}
+                />
+                <NumberInput
+                    label='Reminder timing'
+                    description={
+                        schedule.timingMode === 'percentage'
+                            ? 'Remind when 1-99% of the saved activation-to-expiry period remains. For example, 10% of 30 days is 3 days before expiry.'
+                            : 'Days before expiry, up to 30 days, in whole-hour increments. For example, 0.5 days is 12 hours.'
+                    }
+                    value={
+                        schedule.timingMode === 'percentage'
+                            ? schedule.remainingPercentage
+                            : schedule.leadTimeDays
+                    }
+                    onChange={(value) =>
+                        form.setFieldValue(
+                            schedule.timingMode === 'percentage'
+                                ? 'messaging.pppoeExpiryReminderSchedule.remainingPercentage'
+                                : 'messaging.pppoeExpiryReminderSchedule.leadTimeDays',
+                            value,
+                        )
+                    }
+                    min={
+                        schedule.timingMode === 'percentage' ? 1 : 1 / 24
+                    }
+                    max={schedule.timingMode === 'percentage' ? 99 : 30}
+                    allowDecimal={schedule.timingMode !== 'percentage'}
+                    allowNegative={false}
+                    clampBehavior='none'
+                    hideControls
+                    rightSectionWidth={90}
+                    rightSectionPointerEvents='all'
+                    styles={{
+                        section: {
+                            borderInlineStart:
+                                '1px solid var(--mantine-color-default-border)',
+                        },
+                    }}
+                    rightSection={
+                        <Combobox
+                            store={unitCombobox}
+                            width={110}
+                            position='bottom-end'
+                            withArrow
+                            shadow='md'
+                            onOptionSubmit={(value) => {
+                                if (
+                                    value === 'hours' ||
+                                    value === 'percentage'
+                                ) {
+                                    form.setFieldValue(
+                                        'messaging.pppoeExpiryReminderSchedule.timingMode',
+                                        value,
+                                    );
+                                }
+                                unitCombobox.closeDropdown();
+                            }}
+                        >
+                            <Combobox.Target
+                                targetType='button'
+                                withAriaAttributes={false}
+                            >
+                                <UnstyledButton
+                                    type='button'
+                                    aria-label='Reminder timing unit'
+                                    aria-expanded={unitCombobox.dropdownOpened}
+                                    aria-haspopup='listbox'
+                                    onClick={() =>
+                                        unitCombobox.toggleDropdown()
+                                    }
+                                    disabled={isSaving}
+                                    w='100%'
+                                    h='100%'
+                                >
+                                    <Group
+                                        gap='xs'
+                                        justify='center'
+                                        wrap='nowrap'
+                                    >
+                                        <Text component='span' size='sm'>
+                                            {schedule.timingMode === 'percentage'
+                                                ? '%'
+                                                : 'days'}
+                                        </Text>
+                                        <Combobox.Chevron />
+                                    </Group>
+                                </UnstyledButton>
+                            </Combobox.Target>
+                            <Combobox.Dropdown>
+                                <Combobox.Options>
+                                    <Combobox.Option
+                                        value='percentage'
+                                        active={
+                                            schedule.timingMode === 'percentage'
+                                        }
+                                    >
+                                        %
+                                    </Combobox.Option>
+                                    <Combobox.Option
+                                        value='hours'
+                                        active={schedule.timingMode === 'hours'}
+                                    >
+                                        days
+                                    </Combobox.Option>
+                                </Combobox.Options>
+                            </Combobox.Dropdown>
+                        </Combobox>
+                    }
+                    error={scheduleError}
+                    disabled={isSaving}
+                />
+                <Textarea
+                    label='Reminder message'
+                    placeholder='Hello {{customer_name}}, your {{account_label}} connection at {{location}} ({{username}}) expires on {{expiry_date}} at {{expiry_time}}.'
+                    description='Use the placeholders below to personalize the message. Maximum 4096 characters.'
+                    pb='xs'
+                    autosize
+                    minRows={5}
+                    maxRows={12}
+                    maxLength={4096}
+                    {...form.getInputProps(
+                        'messaging.pppoeExpiryReminderTemplate',
+                    )}
+                />
+                <Stack gap={6}>
+                    <Text size='sm' fw={500}>
+                        Supported placeholders
+                    </Text>
+                    <Scroller
+                        startControlProps={{
+                            'aria-label': 'Scroll placeholders left',
+                        }}
+                        endControlProps={{
+                            'aria-label': 'Scroll placeholders right',
+                        }}
+                    >
+                        <Group gap='xs' wrap='nowrap'>
+                            {pppoeExpiryReminderPlaceholders.map(
+                                (placeholder) => (
+                                    <Code
+                                        key={placeholder}
+                                        style={{
+                                            flexShrink: 0,
+                                            whiteSpace: 'nowrap',
+                                        }}
+                                    >{`{{${placeholder}}}`}</Code>
+                                ),
+                            )}
+                        </Group>
+                    </Scroller>
+                </Stack>
+                <Stack gap={6}>
+                    <Text size='sm' fw={500}>
+                        Preview with sample customer details
+                    </Text>
+                    <Paper withBorder p='md' radius='sm'>
+                        <Text
+                            size='sm'
+                            style={{
+                                whiteSpace: 'pre-wrap',
+                                overflowWrap: 'anywhere',
+                            }}
+                        >
+                            {parsedTemplate.success
+                                ? renderPppoeExpiryReminderTemplate(
+                                      parsedTemplate.data,
+                                      {
+                                          ...pppoeReminderSampleValues,
+                                          whatsapp_support:
+                                              form.values.contacts
+                                                  .adminWhatsapp ||
+                                              'your service provider',
+                                          tel_support:
+                                              form.values.contacts.adminTel ||
+                                              'your service provider',
+                                      },
+                                  )
+                                : 'Fix the reminder message to see a preview.'}
+                        </Text>
+                    </Paper>
+                </Stack>
+                <Group justify='flex-start'>
+                    <Button
+                        type='button'
+                        variant='default'
+                        onClick={() =>
+                            form.setFieldValue(
+                                'messaging.pppoeExpiryReminderTemplate',
+                                defaultPppoeExpiryReminderTemplate,
+                            )
+                        }
+                        disabled={
+                            isSaving ||
+                            template === defaultPppoeExpiryReminderTemplate
+                        }
+                    >
+                        Use default template
+                    </Button>
+                </Group>
             </Stack>
         </>
     );
@@ -787,7 +1512,6 @@ function MpesaSection() {
                 description='Credentials used for payments made through the NAS devices you own.'
             />
             <Stack gap='md'>
-                <Divider label='Payment Setup' labelPosition='left' />
                 <Switch
                     label='Use my own M-Pesa credentials'
                     description='When off, the server-wide M-Pesa configuration is used for your payments.'
@@ -839,7 +1563,10 @@ function MpesaSection() {
                                 />
                             </Grid.Col>
                         </Grid>
-                        <Divider label='Credentials' labelPosition='left' />
+                        <Divider
+                            label={<Title order={5}>Credentials</Title>}
+                            labelPosition='left'
+                        />
                         <Grid>
                             <Grid.Col span={{ base: 12, sm: 6 }}>
                                 <TextInput
@@ -894,7 +1621,11 @@ function MpesaSection() {
                             </Grid.Col>
                         </Grid>
                         <Divider
-                            label='Receipt verification (optional)'
+                            label={
+                                <Title order={5}>
+                                    Receipt verification (optional)
+                                </Title>
+                            }
                             labelPosition='left'
                         />
                         <Text size='xs' c='dimmed'>

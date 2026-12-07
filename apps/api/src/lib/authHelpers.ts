@@ -16,6 +16,7 @@ import { auth } from '../auth';
 import { apiLogger } from '../logging';
 import type { AppContext } from '../types';
 import { jsonError, jsonFieldErrors } from './error';
+import { portalOtpConnection } from './sms';
 import {
     claimPppoeAccount,
     pendingPppoeClaimExists,
@@ -318,15 +319,14 @@ export async function logoutPhonePin(c: AppContext) {
     }
 }
 
-// --- Forget-PIN (SMS OTP) -----------------------------------------------------
+// --- Forget-PIN (WhatsApp OTP) ------------------------------------------------
 
 function otpFieldError(message: string) {
     return { otp: message };
 }
 
 // POST /forgot-pin equivalent: requests a 6-digit reset code for the phone
-// number. The code is delivered over the portal's OTP channel (SMS once the
-// provider is integrated; server console + admin user drawer for now).
+// number. The code is delivered through the owning admin's WhatsApp session.
 // Unknown numbers answer success too, so the endpoint is not enumerable.
 export async function forgotPinPhoneOtp(c: AppContext) {
     const parsed = forgotPinSchema.safeParse(
@@ -341,17 +341,20 @@ export async function forgotPinPhoneOtp(c: AppContext) {
     }
 
     try {
-        await auth.api.requestPasswordResetEmailOTP({
+        await portalOtpConnection.run({
+            loginRequestId: c.req.query('login_request'),
+            nasDeviceId: c.req.query('nas'),
+        }, () => auth.api.requestPasswordResetEmailOTP({
             body: { email: portalEmailForPhone(parsed.data.phoneNumber) },
             headers: c.req.raw.headers,
-        });
+        }));
         return c.json({ success: true, data: null });
     } catch (err) {
         return respondAuthError(c, err);
     }
 }
 
-// POST /reset-pin equivalent: redeems the SMS code for a new 4-digit PIN
+// POST /reset-pin equivalent: redeems the WhatsApp code for a new 4-digit PIN
 // (better-auth emailOTP reset-password, which also revokes stale sessions
 // when configured). The user signs in again with the new PIN afterwards.
 export async function resetPinPhoneOtp(c: AppContext) {

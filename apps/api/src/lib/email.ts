@@ -2,10 +2,10 @@
 // phone+PIN accounts remain separate and never receive these emails.
 //
 // When RESEND_API_KEY is not set, delivery is skipped and logged without
-// exposing the recipient or one-time code.
+// exposing the recipient or one-time code unless DEBUG_LOG_OTP=true.
 
 import { env } from '../env';
-import { apiLogger } from '../logging';
+import { apiLogger, logOtpForDebug } from '../logging';
 
 const logger = apiLogger.getChild('email');
 
@@ -74,6 +74,7 @@ function htmlFor({ email, otp, type }: AdminOtpEmailInput): string {
 export async function sendAdminOtpEmail(
     input: AdminOtpEmailInput,
 ): Promise<void> {
+    logOtpForDebug('admin', input.type, input.otp);
     if (!env.resend.apiKey) {
         logger.warn('Admin OTP email delivery skipped; Resend is not configured', {
             otpType: input.type,
@@ -106,6 +107,7 @@ export async function sendAdminOtpEmail(
 }
 
 export async function sendAgentOtpEmail(input: AdminOtpEmailInput): Promise<void> {
+    logOtpForDebug('agent', input.type, input.otp);
     if (!env.resend.apiKey) {
         logger.warn('Agent OTP email delivery unavailable; Resend is not configured', { otpType: input.type });
         return;
