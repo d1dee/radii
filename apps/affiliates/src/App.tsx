@@ -1,7 +1,6 @@
 import {
     Alert,
     Anchor,
-    Badge,
     Button,
     Group,
     Loader,
@@ -9,12 +8,14 @@ import {
     Select,
     Stack,
     Text,
+    ThemeIcon,
     Title,
 } from '@mantine/core';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { MdLockOutline, MdRefresh, MdWifiOff } from 'react-icons/md';
 import { authClient } from './auth';
 import { AuthPage } from './AuthPage';
-import { request, type Membership } from './api';
+import { PortalError, request, type Membership } from './api';
 import {
     accountViews,
     PortalLayout,
@@ -102,6 +103,12 @@ export default function App() {
             onView={setView}
             onLogout={() => void logout()}
             loggingOut={loggingOut}
+            standalone={
+                !!session?.user.emailVerified &&
+                !authMode &&
+                !hasAccount &&
+                !sessionError
+            }
         >
             {logoutError && (
                 <Alert mb='md' color='red' role='alert'>
@@ -110,8 +117,8 @@ export default function App() {
             )}
             {isPending ? (
                 <Stack align='center' py='xl'>
-                    <Loader aria-label='Checking agent session' />
-                    <Text>Checking your agent session...</Text>
+                    <Loader aria-label='Checking affiliate session' />
+                    <Text>Checking your affiliate session...</Text>
                 </Stack>
             ) : authMode ? (
                 <AuthPage
@@ -150,22 +157,15 @@ export default function App() {
                         <Anchor href='/verify-email'>Verify email</Anchor>
                     </Stack>
                 </Paper>
-            ) : view === 'security' ? (
-                <PageLayout header={null}>
-                    <Suspense
-                        fallback={
-                            <Loader aria-label='Loading account security' />
-                        }
-                    >
-                        <AccountSecurity />
-                    </Suspense>
-                </PageLayout>
             ) : (
                 <Memberships
                     key={session.user.id}
                     userId={session.user.id}
+                    email={session.user.email}
                     view={view}
                     onReady={setHasAccount}
+                    onLogout={() => void logout()}
+                    loggingOut={loggingOut}
                 />
             )}
         </PortalLayout>
@@ -174,21 +174,27 @@ export default function App() {
 
 function Memberships({
     userId,
+    email,
     view,
     onReady,
+    onLogout,
+    loggingOut,
 }: {
     userId: string;
+    email: string;
     view: AccountView;
     onReady: (ready: boolean) => void;
+    onLogout: () => void;
+    loggingOut: boolean;
 }) {
     const [memberships, setMemberships] = useState<Membership[] | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
-    const [error, setError] = useState('');
+    const [error, setError] = useState<PortalError | null>(null);
+    const [checking, setChecking] = useState(true);
     const [revision, setRevision] = useState(0);
     useEffect(() => {
         const controller = new AbortController();
-        setMemberships(null);
-        setError('');
+        setChecking(true);
         onReady(false);
         request<{ items: Membership[] }>(
             '/memberships',
@@ -197,74 +203,138 @@ function Memberships({
         )
             .then((data) => {
                 if (controller.signal.aborted) return;
+                setError(null);
                 setMemberships(data.items);
                 onReady(data.items.length > 0);
                 setSelected((current) =>
-                    data.items.some((item) => item.agentId === current)
+                    data.items.some((item) => item.affiliateId === current)
                         ? current
-                        : data.items[0]?.agentId || null,
+                        : data.items[0]?.affiliateId || null,
                 );
             })
             .catch((err) => {
-                if (!controller.signal.aborted) setError(err.message);
+                if (!controller.signal.aborted)
+                    setError(
+                        err instanceof PortalError
+                            ? err
+                            : new PortalError(
+                                  'Cannot check your access. Please try again.',
+                              ),
+                    );
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setChecking(false);
             });
         return () => controller.abort();
     }, [revision, onReady]);
-    if (error)
+    if (error || memberships?.length === 0) {
+        const accessRestricted =
+            !error || error.status === 403 || error.status === 404;
         return (
-            <Alert color='red' role='alert'>
-                {error}
-                <Group mt='sm'>
-                    <Button
-                        variant='default'
-                        onClick={() => setRevision((value) => value + 1)}
+            <section
+                className='portal-access-stage'
+                aria-labelledby='access-title'
+            >
+                <Stack className='portal-access-panel' gap='xl' align='flex-start'>
+                    <ThemeIcon
+                        size={64}
+                        radius='xl'
+                        color={accessRestricted ? 'orange' : 'gray'}
+                        variant='light'
                     >
-                        Retry access check
-                    </Button>
-                    <Anchor href='/login'>Sign in again</Anchor>
-                </Group>
-            </Alert>
-        );
-    if (!memberships)
-        return <Loader aria-label='Checking approved memberships' />;
-    if (!memberships.length)
-        return (
-            <Paper withBorder p={{ base: 'md', sm: 'xl' }}>
-                <Stack>
-                    <Badge color='orange' variant='filled' w='fit-content'>
-                        Awaiting operator approval
-                    </Badge>
-                    <Title order={2}>Your account is registered</Title>
-                    <Text maw={650}>
-                        No approved agent membership is available. Ask your
-                        operator to link your verified email to your agent
-                        record. Registration and email verification do not
-                        create commission rights or approve withdrawals.
-                    </Text>
-                    <Text size='sm' c='dimmed'>
-                        Previously had access? Your operator may have revoked
-                        the membership or archived the agent record. Contact
-                        them to review access. Balances remain protected.
-                    </Text>
-                    <Button
-                        variant='default'
-                        w='fit-content'
-                        onClick={() => setRevision((value) => value + 1)}
-                    >
-                        Check approval status
-                    </Button>
+                        {accessRestricted ? (
+                            <MdLockOutline size={30} aria-hidden />
+                        ) : (
+                            <MdWifiOff size={30} aria-hidden />
+                        )}
+                    </ThemeIcon>
+                    <Stack gap='sm' role='status' aria-live='polite'>
+                        <Title
+                            order={1}
+                            id='access-title'
+                            className='portal-access-title'
+                        >
+                            {accessRestricted
+                                ? 'Admin authorization required'
+                                : 'Unable to check your access'}
+                        </Title>
+                        <Text c='dimmed' size='lg'>
+                            {accessRestricted
+                                ? 'Your affiliate portal is not available yet. Contact your admin to authorize access for your account.'
+                                : error?.message}
+                        </Text>
+                    </Stack>
+                    <div className='portal-access-details'>
+                        <Text size='sm' c='dimmed'>
+                            Signed in as
+                        </Text>
+                        <Text fw={600} className='portal-access-email'>
+                            {email}
+                        </Text>
+                        <Text size='sm' c='dimmed' mt='sm'>
+                            {accessRestricted
+                                ? 'Share this email with your admin. If you previously had access, ask them to review your affiliate account and restore access.'
+                                : 'Your account information has not been loaded. Check your connection and try again.'}
+                        </Text>
+                    </div>
+                    <Group gap='sm' className='portal-access-actions'>
+                        <Button
+                            size='md'
+                            loading={checking}
+                            leftSection={<MdRefresh size={18} aria-hidden />}
+                            onClick={() => setRevision((value) => value + 1)}
+                        >
+                            {checking
+                                ? 'Checking access...'
+                                : accessRestricted
+                                  ? 'Check authorization status'
+                                  : 'Try again'}
+                        </Button>
+                        <Button
+                            size='md'
+                            variant='subtle'
+                            color='gray'
+                            onClick={onLogout}
+                            loading={loggingOut}
+                        >
+                            Sign out
+                        </Button>
+                    </Group>
+                    {accessRestricted && (
+                        <Text size='sm' c='dimmed'>
+                            Once your admin authorizes access, check your status
+                            to continue.
+                        </Text>
+                    )}
                 </Stack>
-            </Paper>
+            </section>
         );
-    const membership = memberships.find((item) => item.agentId === selected);
+    }
+    if (!memberships)
+        return (
+            <div className='portal-access-stage'>
+                <Loader aria-label='Checking approved memberships' />
+            </div>
+        );
+    if (view === 'security')
+        return (
+            <PageLayout header={null}>
+                <Suspense
+                    fallback={<Loader aria-label='Loading account security' />}
+                >
+                    <AccountSecurity />
+                </Suspense>
+            </PageLayout>
+        );
+    const membership = memberships.find((item) => item.affiliateId === selected);
     return (
         <Stack gap='md' className='portal-memberships'>
             {memberships.length > 1 && (
                 <Select
                     pb='xs'
-                    label='Agent membership'
+                    label='Affiliate membership'
                     data={memberships.map((item) => ({
-                        value: item.agentId,
+                        value: item.affiliateId,
                         label: `${item.name} (${item.tenantName})`,
                     }))}
                     value={selected}
@@ -277,7 +347,7 @@ function Memberships({
                     fallback={<Loader aria-label='Loading accounting views' />}
                 >
                     <Dashboard
-                        key={`${membership.agentId}:${view}`}
+                        key={`${membership.affiliateId}:${view}`}
                         userId={userId}
                         membership={membership}
                         tab={view}

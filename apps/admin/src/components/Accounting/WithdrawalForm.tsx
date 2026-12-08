@@ -18,8 +18,8 @@ import {
     createWithdrawalIntent,
     decideWithdrawal,
     getWithdrawalIntent,
-    type AgentBalance,
-    type AgentWithdrawal,
+    type AffiliateBalance,
+    type AffiliateWithdrawal,
     type WithdrawalIntent,
 } from '@/lib/accountingApi';
 import { accountingMoney, positiveAmountError } from '@/lib/accountingMoney';
@@ -29,16 +29,16 @@ import {
 } from '@/lib/withdrawalIntent';
 
 export function WithdrawalForm({
-    agentId,
+    affiliateId,
     balances,
     withdrawal,
     action,
     onClose,
     onSaved,
 }: {
-    agentId: string;
-    balances: AgentBalance[];
-    withdrawal?: AgentWithdrawal;
+    affiliateId: string;
+    balances: AffiliateBalance[];
+    withdrawal?: AffiliateWithdrawal;
     action: 'request' | 'approve' | 'reject' | 'paid';
     onClose: () => void;
     onSaved: () => void;
@@ -71,7 +71,7 @@ export function WithdrawalForm({
         let cancelled = false;
         setRecovering(true);
         setRecoveryReady(false);
-        void getWithdrawalIntent(agentId).then((result) => {
+        void getWithdrawalIntent(affiliateId).then((result) => {
             if (cancelled) return;
             setRecovering(false);
             if (!result.success || !result.data) {
@@ -92,7 +92,7 @@ export function WithdrawalForm({
         return () => {
             cancelled = true;
         };
-    }, [agentId, action, recoveryRevision]);
+    }, [affiliateId, action, recoveryRevision]);
     const title = {
         request: 'Request manual withdrawal',
         approve: 'Approve withdrawal',
@@ -135,7 +135,7 @@ export function WithdrawalForm({
                         note: note.trim() || undefined,
                         previousIntentId,
                     };
-                    const prepared = await createWithdrawalIntent(agentId, values);
+                    const prepared = await createWithdrawalIntent(affiliateId, values);
                     if (!prepared.success || !prepared.data?.intent) {
                         setRecoveryReady(false);
                         setConfirmed(false);
@@ -150,20 +150,20 @@ export function WithdrawalForm({
                         return;
                     }
                 }
-                const result = await createWithdrawal(agentId, {
+                const result = await createWithdrawal(affiliateId, {
                     intentId: current.id,
                 });
                 if (!result.success || !result.data) {
                     setError(`${result.success ? 'The server returned no withdrawal receipt.' : result.message} Retry this same server-backed request to recover its result.`);
                     return;
                 }
-                if (!matchesWithdrawalReceipt(agentId, current, result.data)) {
+                if (!matchesWithdrawalReceipt(affiliateId, current, result.data)) {
                     setError('The receipt does not match this request. The server-backed identity has been retained. Refresh and retry to recover the matching receipt.');
                     return;
                 }
                 setIntent({ ...current, withdrawalId: result.data.id });
                 const acknowledged = await acknowledgeWithdrawalIntent(
-                    agentId, current.id,
+                    affiliateId, current.id,
                 );
                 if (!acknowledged.success) {
                     setError(`${acknowledged.message} The withdrawal receipt was confirmed, but acknowledgement is incomplete. Retry to safely recover and acknowledge the same request.`);
@@ -172,7 +172,7 @@ export function WithdrawalForm({
             } else {
                 setSubmitted(true);
                 const result = await decideWithdrawal(
-                    agentId,
+                    affiliateId,
                     withdrawal!.id,
                     action,
                     action === 'reject'
@@ -204,7 +204,7 @@ export function WithdrawalForm({
         if (!intent || intent.withdrawalId || busy) return;
         setBusy(true);
         try {
-            const result = await cancelWithdrawalIntent(agentId, intent.id);
+            const result = await cancelWithdrawalIntent(affiliateId, intent.id);
             if (!result.success) {
                 setError(`${result.message} The request is retained; recover it before continuing.`);
                 setRecoveryReady(false);

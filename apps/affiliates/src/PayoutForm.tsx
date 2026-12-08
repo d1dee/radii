@@ -13,11 +13,11 @@ import { useState } from 'react';
 import { request } from './api';
 
 export function PayoutForm({
-    agentId,
+    affiliateId,
     onClose,
     onSaved,
 }: {
-    agentId: string;
+    affiliateId: string;
     onClose: () => void;
     onSaved: () => void;
 }) {
@@ -42,7 +42,7 @@ export function PayoutForm({
         setBusy(true);
         setError('');
         try {
-            await request(`/${agentId}/payout-profile`, {
+            await request(`/${affiliateId}/payout-profile`, {
                 method,
                 accountName: accountName.trim(),
                 destination: destination.trim(),

@@ -17,9 +17,9 @@ export type WithdrawalReceipt = {
     note: string | null;
 };
 
-export function readIntent(agentId: string, signal?: AbortSignal) {
+export function readIntent(affiliateId: string, signal?: AbortSignal) {
     return request<{ intent: WithdrawalIntent | null; previousIntentId: string | null }>(
-        `/${agentId}/withdrawal-intent`,
+        `/${affiliateId}/withdrawal-intent`,
         undefined,
         signal,
     );
@@ -33,15 +33,15 @@ export function matchesDraft(intent: WithdrawalIntent, draft: WithdrawalDraft) {
     );
 }
 
-export function createIntent(agentId: string, draft: WithdrawalDraft, previousIntentId: string | null) {
+export function createIntent(affiliateId: string, draft: WithdrawalDraft, previousIntentId: string | null) {
     return request<{ intent: WithdrawalIntent; previousIntentId: string }>(
-        `/${agentId}/withdrawal-intent`,
+        `/${affiliateId}/withdrawal-intent`,
         { ...draft, note: draft.note || undefined, previousIntentId },
     );
 }
 
 export async function acknowledgeReceipt(
-    agentId: string,
+    affiliateId: string,
     intent: WithdrawalIntent,
     receipt: WithdrawalReceipt,
 ) {
@@ -58,17 +58,17 @@ export async function acknowledgeReceipt(
         throw new PortalError(
             'The server did not confirm the original withdrawal intent. Its result remains unknown.',
         );
-    await request(`/${agentId}/withdrawal-intent/${intent.id}/acknowledge`, {});
+    await request(`/${affiliateId}/withdrawal-intent/${intent.id}/acknowledge`, {});
 }
 
 export async function submitIntent(
-    agentId: string,
+    affiliateId: string,
     intent: WithdrawalIntent,
     password: string,
 ) {
-    const receipt = await request<WithdrawalReceipt>(`/${agentId}/withdrawals`, {
+    const receipt = await request<WithdrawalReceipt>(`/${affiliateId}/withdrawals`, {
         intentId: intent.id,
         password,
     });
-    await acknowledgeReceipt(agentId, intent, receipt);
+    await acknowledgeReceipt(affiliateId, intent, receipt);
 }

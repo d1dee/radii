@@ -26,13 +26,13 @@ import {
 } from './withdrawalIntent';
 
 export function WithdrawalForm({
-    agentId,
+    affiliateId,
     balances,
     canRequest,
     onClose,
     onSaved,
 }: {
-    agentId: string;
+    affiliateId: string;
     balances: Balance[];
     canRequest: boolean;
     onClose: () => void;
@@ -68,7 +68,7 @@ export function WithdrawalForm({
         setLoaded(false);
         setError('');
         setNeedsLogin(false);
-        void readIntent(agentId, controller.signal)
+        void readIntent(affiliateId, controller.signal)
             .then(({ intent: pending, previousIntentId }) => {
                 if (controller.signal.aborted) return;
                 if (pending) restore(pending);
@@ -88,7 +88,7 @@ export function WithdrawalForm({
                 setNeedsLogin(err instanceof PortalError && err.status === 401);
             });
         return () => controller.abort();
-    }, [agentId, revision]);
+    }, [affiliateId, revision]);
     async function checkSaved() {
         if (!intent || busy || !loaded) return;
         setBusy(true);
@@ -96,9 +96,9 @@ export function WithdrawalForm({
         setNeedsLogin(false);
         try {
             const receipt = await request<WithdrawalReceipt>(
-                `/${agentId}/withdrawals/by-key/${intent.id}`,
+                `/${affiliateId}/withdrawals/by-key/${intent.id}`,
             );
-            await acknowledgeReceipt(agentId, intent, receipt);
+            await acknowledgeReceipt(affiliateId, intent, receipt);
             onSaved();
         } catch (err) {
             setError(
@@ -119,7 +119,7 @@ export function WithdrawalForm({
         setNeedsLogin(false);
         try {
             await request(
-                `/${agentId}/withdrawal-intent/${intent.id}/cancel`,
+                `/${affiliateId}/withdrawal-intent/${intent.id}/cancel`,
                 {},
             );
             setIntent(null);
@@ -173,7 +173,7 @@ export function WithdrawalForm({
                     note: note.trim(),
                 };
                 const result = await createIntent(
-                    agentId,
+                    affiliateId,
                     draft,
                     previousIntentId,
                 );
@@ -188,7 +188,7 @@ export function WithdrawalForm({
                     return;
                 }
             }
-            await submitIntent(agentId, pending, password);
+            await submitIntent(affiliateId, pending, password);
             onSaved();
         } catch (err) {
             // A failed response never proves that creation or reservation did not commit.

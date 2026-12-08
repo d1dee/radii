@@ -14,11 +14,11 @@ import { accountingMoney } from '@/lib/accountingMoney';
 import { formatDateTime } from '@/lib/format';
 
 export function WithdrawalAudit({
-    agentId,
+    affiliateId,
     withdrawalId,
     onClose,
 }: {
-    agentId: string;
+    affiliateId: string;
     withdrawalId: string;
     onClose: () => void;
 }) {
@@ -29,7 +29,7 @@ export function WithdrawalAudit({
         let cancelled = false;
         setData(null);
         setError('');
-        void getWithdrawal(agentId, withdrawalId).then((result) => {
+        void getWithdrawal(affiliateId, withdrawalId).then((result) => {
             if (cancelled) return;
             if (result.success && result.data) setData(result.data);
             else
@@ -42,7 +42,7 @@ export function WithdrawalAudit({
         return () => {
             cancelled = true;
         };
-    }, [agentId, withdrawalId, revision]);
+    }, [affiliateId, withdrawalId, revision]);
     return (
         <Modal
             opened
@@ -140,9 +140,9 @@ export function WithdrawalAudit({
                                     Admin: {event.actorAdminId}
                                 </Text>
                             )}
-                            {event.actorAgentUserId && (
+                            {event.actorAffiliateUserId && (
                                 <Text size='xs'>
-                                    Agent identity: {event.actorAgentUserId}
+                                    Affiliate identity: {event.actorAffiliateUserId}
                                 </Text>
                             )}
                             {event.reason && (

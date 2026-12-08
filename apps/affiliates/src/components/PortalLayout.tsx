@@ -60,6 +60,7 @@ export function PortalLayout({
     onView,
     onLogout,
     loggingOut,
+    standalone = false,
 }: {
     children: ReactNode;
     user?: { name: string; email: string };
@@ -68,6 +69,7 @@ export function PortalLayout({
     onView: (view: AccountView) => void;
     onLogout: () => void;
     loggingOut: boolean;
+    standalone?: boolean;
 }) {
     const [opened, { toggle, close }] = useDisclosure(false);
     const initials = user?.name
@@ -94,20 +96,20 @@ export function PortalLayout({
             >
                 Skip to content
             </a>
-            <header className='portal-topbar'>
+            {!standalone && <header className='portal-topbar'>
                 <Group gap='xl' wrap='nowrap' className='portal-topbar-left'>
                     <Text component='a' href='/' className='portal-brand'>
                         <span className='portal-brand-mark' aria-hidden>
                             <MdArrowOutward size={22} />
                         </span>
                         radii
-                        <span className='portal-brand-caption'> / agents</span>
+                        <span className='portal-brand-caption'> / affiliates</span>
                     </Text>
                     {hasAccount && (
                         <nav
                             id='portal-navigation'
                             className={`portal-navigation${opened ? ' is-open' : ''}`}
-                            aria-label='Agent accounting views'
+                            aria-label='Affiliate accounting views'
                         >
                             {links.map((item) => (
                                 <a
@@ -153,7 +155,7 @@ export function PortalLayout({
                             <Menu.Target>
                                 <UnstyledButton
                                     className='portal-account-button'
-                                    aria-label='Agent account menu'
+                                    aria-label='Affiliate account menu'
                                 >
                                     <Avatar
                                         color='blue'
@@ -193,7 +195,7 @@ export function PortalLayout({
                         </Menu>
                     )}
                 </Group>
-            </header>
+            </header>}
             <main
                 id='portal-content'
                 tabIndex={-1}

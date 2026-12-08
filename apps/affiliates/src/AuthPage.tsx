@@ -20,8 +20,8 @@ type Mode =
     | 'forgot-password'
     | 'reset-password';
 const titles: Record<Mode, string> = {
-    login: 'Sign in to your agent account',
-    register: 'Create an agent account',
+    login: 'Sign in to your affiliate account',
+    register: 'Create an affiliate account',
     'verify-email': 'Verify your email',
     'forgot-password': 'Reset your password',
     'reset-password': 'Choose a new password',
@@ -153,7 +153,7 @@ export function AuthPage({
                               ? 'Enter the six-digit code sent to your email. Verification alone does not approve accounting access.'
                               : mode === 'login'
                                 ? 'View your commissions and request manually processed withdrawals.'
-                                : 'Use your registered agent email. If an account exists, a reset code will be sent.'}
+                                : 'Use your registered affiliate email. If an account exists, a reset code will be sent.'}
                     </Text>
                 </div>
                 {error && (

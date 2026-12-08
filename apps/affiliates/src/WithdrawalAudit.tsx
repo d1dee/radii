@@ -7,7 +7,7 @@ import { MdAccountBalance } from 'react-icons/md';
 export type AuditEvent = {
     id: string;
     status: string;
-    actorType: 'ADMIN' | 'AGENT';
+    actorType: 'ADMIN' | 'AFFILIATE';
     createdAt: string;
     reason: string | null;
     reference: string | null;
@@ -158,7 +158,7 @@ export function WithdrawalAuditContent({
                         </Text>
                     </Group>
                     <Text size='xs' c='dimmed'>
-                        {event.actorType === 'ADMIN' ? 'Operator' : 'Agent'}
+                        {event.actorType === 'ADMIN' ? 'Operator' : 'Affiliate'}
                     </Text>
                     {event.reason && (
                         <Text

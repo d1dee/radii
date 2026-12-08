@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 import { matchesWithdrawalReceipt, matchesWithdrawalValues } from './src/lib/withdrawalIntent';
-import type { AgentWithdrawal, WithdrawalIntent } from './src/lib/accountingApi';
+import type { AffiliateWithdrawal, WithdrawalIntent } from './src/lib/accountingApi';
 
 const intent: WithdrawalIntent = {
     id: 'server-intent', amount: '9007199254740993.29', currency: 'KES', note: 'Reviewed', withdrawalId: null,
 };
-const receipt: AgentWithdrawal = {
-    id: 'withdrawal', agentId: 'agent', amount: intent.amount, currency: intent.currency,
+const receipt: AffiliateWithdrawal = {
+    id: 'withdrawal', affiliateId: 'affiliate', amount: intent.amount, currency: intent.currency,
     idempotencyKey: intent.id, note: intent.note, status: 'reserved', reference: null, evidence: null,
     createdAt: '', updatedAt: '',
 };
@@ -20,11 +20,11 @@ test('draft matching preserves exact money and every immutable payload field', (
 });
 
 test('only the scoped matching server receipt can acknowledge the intent', () => {
-    expect(matchesWithdrawalReceipt('agent', intent, receipt)).toBe(true);
+    expect(matchesWithdrawalReceipt('affiliate', intent, receipt)).toBe(true);
     for (const changed of [
-        { ...receipt, id: '' }, { ...receipt, agentId: 'other-agent' },
+        { ...receipt, id: '' }, { ...receipt, affiliateId: 'other-affiliate' },
         { ...receipt, idempotencyKey: 'other-intent' }, { ...receipt, amount: '1.00' },
         { ...receipt, currency: 'USD' }, { ...receipt, note: 'Changed' },
-    ]) expect(matchesWithdrawalReceipt('agent', intent, changed)).toBe(false);
-    expect(matchesWithdrawalReceipt('agent', { ...intent, withdrawalId: 'other-withdrawal' }, receipt)).toBe(false);
+    ]) expect(matchesWithdrawalReceipt('affiliate', intent, changed)).toBe(false);
+    expect(matchesWithdrawalReceipt('affiliate', { ...intent, withdrawalId: 'other-withdrawal' }, receipt)).toBe(false);
 });

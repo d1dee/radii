@@ -1,12 +1,12 @@
+import type { ApiEnvelope } from '@radii/shared';
 import {
-    getAgentStatement,
+    getAffiliateStatement,
     listAgreements,
     listWithdrawals,
     type AccountingPage,
-    type Agent,
+    type Affiliate,
 } from './accountingApi';
 import { formatDateTime } from './format';
-import type { ApiEnvelope } from '@radii/shared';
 
 async function allPages<T>(
     load: (page: number) => Promise<ApiEnvelope<AccountingPage<T>>>,
@@ -31,19 +31,19 @@ async function allPages<T>(
     }
 }
 
-export async function exportAgentAccounting(
-    agent: Agent,
+export async function exportAffiliateAccounting(
+    affiliate: Affiliate,
     email: string | null,
     format: 'excel' | 'pdf',
 ) {
-    const firstStatement = getAgentStatement(agent.id, 1);
+    const firstStatement = getAffiliateStatement(affiliate.id, 1);
     const [statement, entries, agreements, withdrawals] = await Promise.all([
         firstStatement,
         allPages((page) =>
-            page === 1 ? firstStatement : getAgentStatement(agent.id, page),
+            page === 1 ? firstStatement : getAffiliateStatement(affiliate.id, page),
         ),
-        allPages((page) => listAgreements(agent.id, page)),
-        allPages((page) => listWithdrawals(agent.id, page)),
+        allPages((page) => listAgreements(affiliate.id, page)),
+        allPages((page) => listWithdrawals(affiliate.id, page)),
     ]);
     if (!statement.success || !statement.data) {
         throw new Error(
@@ -124,14 +124,14 @@ export async function exportAgentAccounting(
             ]),
         },
     ];
-    const filename = `agent-accounting-${agent.id}`;
-    const contact = [agent.phone, email].filter(Boolean).join(' | ');
+    const filename = `affiliate-accounting-${affiliate.id}`;
+    const contact = [affiliate.phone, email].filter(Boolean).join(' | ');
     if (format === 'excel') {
         const { default: ExcelJS } = await import('exceljs');
         const workbook = new ExcelJS.Workbook();
         for (const section of sections) {
             const sheet = workbook.addWorksheet(section.title);
-            sheet.addRow([agent.name]);
+            sheet.addRow([affiliate.name]);
             sheet.addRow([contact]);
             sheet.addRow(section.headers);
             sheet.getRow(3).font = { bold: true };
@@ -161,7 +161,7 @@ export async function exportAgentAccounting(
         sections.forEach((section, index) => {
             if (index) doc.addPage();
             doc.setFontSize(16);
-            doc.text(`${agent.name} - ${section.title}`, 14, 18);
+            doc.text(`${affiliate.name} - ${section.title}`, 14, 18);
             doc.setFontSize(10);
             doc.text(contact, 14, 26);
             autoTable(doc, {

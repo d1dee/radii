@@ -1,6 +1,6 @@
 import { request } from '@/lib/api';
 
-export type Agent = {
+export type Affiliate = {
     id: string;
     tenantAdminId: string;
     name: string;
@@ -9,16 +9,16 @@ export type Agent = {
     status: 'active' | 'archived';
     createdAt: string;
 };
-export type AgentInput = { name: string; phone?: string; notes?: string };
+export type AffiliateInput = { name: string; phone?: string; notes?: string };
 export type AccountingPage<T> = {
     items: T[];
     total: number;
     page: number;
     perPage: number;
 };
-export type AgentAgreement = {
+export type AffiliateAgreement = {
     id: string;
-    agentId: string;
+    affiliateId: string;
     actorAdminId: string;
     scopeType: 'nas' | 'service_account';
     scopeId: string;
@@ -28,13 +28,13 @@ export type AgentAgreement = {
     createdAt: string;
 };
 export type AgreementInput = Pick<
-    AgentAgreement,
+    AffiliateAgreement,
     'scopeType' | 'scopeId' | 'rateBps' | 'basis'
 > & { effectiveFrom?: string };
 export type AgreementsInput = Omit<AgreementInput, 'scopeType' | 'scopeId'> & {
-    scopes: Pick<AgentAgreement, 'scopeType' | 'scopeId'>[];
+    scopes: Pick<AffiliateAgreement, 'scopeType' | 'scopeId'>[];
 };
-export type AgentAgreementDetail = AgentAgreement & {
+export type AffiliateAgreementDetail = AffiliateAgreement & {
     effectiveTo: string | null;
     isCurrent: boolean;
     scopeLabel: string | null;
@@ -42,24 +42,24 @@ export type AgentAgreementDetail = AgentAgreement & {
     actorName: string | null;
     actorEmail: string | null;
 };
-export type AgentScope = {
+export type AffiliateScope = {
     id: string;
-    scopeType: AgentAgreement['scopeType'];
+    scopeType: AffiliateAgreement['scopeType'];
     label: string;
 };
-export type AgentBalance = {
+export type AffiliateBalance = {
     currency: string;
     available: string;
     reserved: string;
     paid: string;
     earned: string;
 };
-export type AgentSummary = Agent & {
+export type AffiliateSummary = Affiliate & {
     email: string | null;
-    balances: AgentBalance[];
+    balances: AffiliateBalance[];
     currentAgreementCount: number;
 };
-export type AgentJournal = {
+export type AffiliateJournal = {
     id: string;
     currency: string;
     kind: 'accrual' | 'reserve' | 'release' | 'paid';
@@ -85,18 +85,18 @@ export type AgentJournal = {
     withdrawal: {
         amount: string;
         currency: string;
-        status: AgentWithdrawal['status'];
+        status: AffiliateWithdrawal['status'];
         reference: string | null;
         createdAt: string;
         note: string | null;
     } | null;
 };
-export type AgentStatement = AccountingPage<AgentJournal> & {
-    balances: AgentBalance[];
+export type AffiliateStatement = AccountingPage<AffiliateJournal> & {
+    balances: AffiliateBalance[];
 };
-export type AgentWithdrawal = {
+export type AffiliateWithdrawal = {
     id: string;
-    agentId: string;
+    affiliateId: string;
     amount: string;
     currency: string;
     idempotencyKey: string;
@@ -117,16 +117,16 @@ export type AgentWithdrawal = {
 };
 export type WithdrawalEvent = {
     id: string;
-    status: AgentWithdrawal['status'];
+    status: AffiliateWithdrawal['status'];
     actorAdminId?: string | null;
-    actorAgentUserId?: string | null;
+    actorAffiliateUserId?: string | null;
     reason: string | null;
     reference: string | null;
     evidence: string | null;
     createdAt: string;
 };
 export type WithdrawalDetail = {
-    withdrawal: AgentWithdrawal;
+    withdrawal: AffiliateWithdrawal;
     events: WithdrawalEvent[];
 };
 export type WithdrawalIntent = {
@@ -137,54 +137,54 @@ export type WithdrawalIntent = {
     withdrawalId: string | null;
 };
 
-const root = '/admin/agents';
-const agentPath = (id: string) => `${root}/${encodeURIComponent(id)}`;
-export const listAgents = (page = 1) =>
-    request<AccountingPage<AgentSummary>>(`${root}?page=${page}&perPage=100`);
-export const listAgentScopes = (
-    scopeType: AgentScope['scopeType'],
+const root = '/admin/affiliates';
+const affiliatePath = (id: string) => `${root}/${encodeURIComponent(id)}`;
+export const listAffiliates = (page = 1) =>
+    request<AccountingPage<AffiliateSummary>>(`${root}?page=${page}&perPage=100`);
+export const listAffiliateScopes = (
+    scopeType: AffiliateScope['scopeType'],
     page: number,
 ) =>
-    request<AccountingPage<AgentScope>>(
+    request<AccountingPage<AffiliateScope>>(
         `${root}/scopes?scopeType=${scopeType}&page=${page}&perPage=100`,
     );
-export const getAgent = (id: string) => request<Agent>(agentPath(id));
-export const createAgent = (body: AgentInput) =>
-    request<Agent>(root, body, { method: 'POST' });
-export const updateAgent = (
+export const getAffiliate = (id: string) => request<Affiliate>(affiliatePath(id));
+export const createAffiliate = (body: AffiliateInput) =>
+    request<Affiliate>(root, body, { method: 'POST' });
+export const updateAffiliate = (
     id: string,
-    body: Partial<AgentInput> & { status?: Agent['status'] },
-) => request<Agent>(agentPath(id), body, { method: 'PUT' });
+    body: Partial<AffiliateInput> & { status?: Affiliate['status'] },
+) => request<Affiliate>(affiliatePath(id), body, { method: 'PUT' });
 export const listAgreements = (id: string, page: number) =>
-    request<AccountingPage<AgentAgreementDetail>>(
-        `${agentPath(id)}/agreements?page=${page}&perPage=10`,
+    request<AccountingPage<AffiliateAgreementDetail>>(
+        `${affiliatePath(id)}/agreements?page=${page}&perPage=10`,
     );
 export const createAgreement = (id: string, body: AgreementInput) =>
-    request<AgentAgreement>(`${agentPath(id)}/agreements`, body, {
+    request<AffiliateAgreement>(`${affiliatePath(id)}/agreements`, body, {
         method: 'POST',
     });
 export const createAgreements = (id: string, body: AgreementsInput) =>
-    request<AgentAgreement[]>(`${agentPath(id)}/agreements/batch`, body, {
+    request<AffiliateAgreement[]>(`${affiliatePath(id)}/agreements/batch`, body, {
         method: 'POST',
     });
-export const getAgentStatement = (id: string, page: number) =>
-    request<AgentStatement>(
-        `${agentPath(id)}/statement?page=${page}&perPage=10`,
+export const getAffiliateStatement = (id: string, page: number) =>
+    request<AffiliateStatement>(
+        `${affiliatePath(id)}/statement?page=${page}&perPage=10`,
     );
 export const listWithdrawals = (id: string, page: number) =>
-    request<AccountingPage<AgentWithdrawal>>(
-        `${agentPath(id)}/withdrawals?page=${page}&perPage=10`,
+    request<AccountingPage<AffiliateWithdrawal>>(
+        `${affiliatePath(id)}/withdrawals?page=${page}&perPage=10`,
     );
 export const createWithdrawal = (
     id: string,
     body: { intentId: string },
 ) =>
-    request<AgentWithdrawal>(`${agentPath(id)}/withdrawals`, body, {
+    request<AffiliateWithdrawal>(`${affiliatePath(id)}/withdrawals`, body, {
         method: 'POST',
     });
 export const getWithdrawalIntent = (id: string) =>
     request<{ intent: WithdrawalIntent | null; previousIntentId: string | null }>(
-        `${agentPath(id)}/withdrawal-intent`,
+        `${affiliatePath(id)}/withdrawal-intent`,
     );
 export const createWithdrawalIntent = (
     id: string,
@@ -196,21 +196,21 @@ export const createWithdrawalIntent = (
     },
 ) =>
     request<{ intent: WithdrawalIntent; previousIntentId: string | null }>(
-        `${agentPath(id)}/withdrawal-intent`, body, { method: 'POST' },
+        `${affiliatePath(id)}/withdrawal-intent`, body, { method: 'POST' },
     );
 export const acknowledgeWithdrawalIntent = (id: string, intentId: string) =>
     request(
-        `${agentPath(id)}/withdrawal-intent/${encodeURIComponent(intentId)}/acknowledge`,
+        `${affiliatePath(id)}/withdrawal-intent/${encodeURIComponent(intentId)}/acknowledge`,
         {}, { method: 'POST' },
     );
 export const cancelWithdrawalIntent = (id: string, intentId: string) =>
     request(
-        `${agentPath(id)}/withdrawal-intent/${encodeURIComponent(intentId)}/cancel`,
+        `${affiliatePath(id)}/withdrawal-intent/${encodeURIComponent(intentId)}/cancel`,
         {}, { method: 'POST' },
     );
 export const getWithdrawal = (id: string, withdrawalId: string) =>
     request<WithdrawalDetail>(
-        `${agentPath(id)}/withdrawals/${encodeURIComponent(withdrawalId)}`,
+        `${affiliatePath(id)}/withdrawals/${encodeURIComponent(withdrawalId)}`,
     );
 export const decideWithdrawal = (
     id: string,
@@ -218,15 +218,15 @@ export const decideWithdrawal = (
     action: 'approve' | 'reject' | 'paid',
     body: { reason?: string; reference?: string; evidence?: string },
 ) =>
-    request<AgentWithdrawal>(
-        `${agentPath(id)}/withdrawals/${encodeURIComponent(withdrawalId)}/${action}`,
+    request<AffiliateWithdrawal>(
+        `${affiliatePath(id)}/withdrawals/${encodeURIComponent(withdrawalId)}/${action}`,
         body,
         { method: 'POST' },
     );
 
-export type AgentPortalMembership = {
+export type AffiliatePortalMembership = {
     id: string;
-    agentId: string;
+    affiliateId: string;
     tenantAdminId: string;
     userId: string;
     status: 'active' | 'revoked';
@@ -235,7 +235,7 @@ export type AgentPortalMembership = {
     createdAt: string;
     updatedAt: string;
 };
-export type AgentPayoutProfile = {
+export type AffiliatePayoutProfile = {
     id: string;
     membershipId: string;
     method: 'mpesa' | 'bank';
@@ -246,31 +246,31 @@ export type AgentPayoutProfile = {
     verificationEvidence: string | null;
     createdAt: string;
 };
-export type AgentPortalAccess = {
-    membership: AgentPortalMembership | null;
-    payoutProfile: AgentPayoutProfile | null;
+export type AffiliatePortalAccess = {
+    membership: AffiliatePortalMembership | null;
+    payoutProfile: AffiliatePayoutProfile | null;
 };
-export const getAgentPortalAccess = (id: string) =>
-    request<AgentPortalAccess>(`${agentPath(id)}/portal-membership`);
-export const linkAgentPortalAccess = (id: string, email: string) =>
-    request<Omit<AgentPortalMembership, 'email' | 'name'>>(
-        `${agentPath(id)}/portal-membership`,
+export const getAffiliatePortalAccess = (id: string) =>
+    request<AffiliatePortalAccess>(`${affiliatePath(id)}/portal-membership`);
+export const linkAffiliatePortalAccess = (id: string, email: string) =>
+    request<Omit<AffiliatePortalMembership, 'email' | 'name'>>(
+        `${affiliatePath(id)}/portal-membership`,
         { email },
         { method: 'POST' },
     );
-export const revokeAgentPortalAccess = (id: string) =>
-    request<Omit<AgentPortalMembership, 'email' | 'name'>>(
-        `${agentPath(id)}/portal-membership/revoke`,
+export const revokeAffiliatePortalAccess = (id: string) =>
+    request<Omit<AffiliatePortalMembership, 'email' | 'name'>>(
+        `${affiliatePath(id)}/portal-membership/revoke`,
         {},
         { method: 'POST' },
     );
-export const verifyAgentPayoutProfile = (
+export const verifyAffiliatePayoutProfile = (
     id: string,
     profileId: string,
     evidence: string,
 ) =>
-    request<AgentPayoutProfile>(
-        `${agentPath(id)}/portal-membership/payout-profiles/${encodeURIComponent(profileId)}/verify`,
+    request<AffiliatePayoutProfile>(
+        `${affiliatePath(id)}/portal-membership/payout-profiles/${encodeURIComponent(profileId)}/verify`,
         { evidence },
         { method: 'POST' },
     );

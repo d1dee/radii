@@ -13,22 +13,22 @@ import { DateTimePicker } from '@mantine/dates';
 import { useEffect, useState } from 'react';
 import {
     createAgreements,
-    listAgentScopes,
-    type AgentScope,
+    listAffiliateScopes,
+    type AffiliateScope,
 } from '@/lib/accountingApi';
 import { decimalUnits } from '@/lib/accountingMoney';
 import { fuseOptionsFilter } from '@/lib/fuseOptionsFilter';
 
 export function AgreementForm({
-    agentId,
+    affiliateId,
     onClose,
     onSaved,
 }: {
-    agentId: string;
+    affiliateId: string;
     onClose: () => void;
     onSaved: () => void;
 }) {
-    const [scopes, setScopes] = useState<AgentScope[]>([]);
+    const [scopes, setScopes] = useState<AffiliateScope[]>([]);
     const [nasIds, setNasIds] = useState<string[]>([]);
     const [accountIds, setAccountIds] = useState<string[]>([]);
     const [rate, setRate] = useState('');
@@ -51,9 +51,9 @@ export function AgreementForm({
             try {
                 const groups = await Promise.all(
                     (['nas', 'service_account'] as const).map(async (scopeType) => {
-                        const all: AgentScope[] = [];
+                        const all: AffiliateScope[] = [];
                         for (let page = 1; ; page++) {
-                            const result = await listAgentScopes(scopeType, page);
+                            const result = await listAffiliateScopes(scopeType, page);
                             if (cancelled) return [];
                             if (!result.success || !result.data) {
                                 throw new Error(
@@ -137,7 +137,7 @@ export function AgreementForm({
         }
         setError('');
         setBusy(true);
-        const result = await createAgreements(agentId, {
+        const result = await createAgreements(affiliateId, {
             scopes: selected,
             rateBps: Number(bps),
             basis: 'confirmed_collection_gross',

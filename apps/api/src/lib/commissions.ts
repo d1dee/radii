@@ -1,7 +1,7 @@
-import { and, desc, eq, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, lte, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
-import { adminUser, commissionAgents, commissionAgreements, commissionJournal, commissionWithdrawalEvents, commissionWithdrawalIntents, commissionWithdrawals, confirmedCollections, nasDevice, pppoeServiceAccounts } from '../db/schema';
+import { adminUser, commissionAffiliates, commissionAgreements, commissionJournal, commissionWithdrawalEvents, commissionWithdrawalIntents, commissionWithdrawals, confirmedCollections, nasDevice, pppoeServiceAccounts } from '../db/schema';
 
 export type CommissionTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export class CommissionError extends Error {
@@ -24,12 +24,12 @@ function journalSnapshot(value: Record<string, unknown>) {
     return sql`${JSON.stringify(value)}::text::jsonb`;
 }
 
-export async function ownedAgent(tx: CommissionTx | typeof db, tenant: string, id: string, lock = false) {
+export async function ownedAffiliate(tx: CommissionTx | typeof db, tenant: string, id: string, lock = false) {
     z.string().uuid().parse(id);
-    const query = tx.select().from(commissionAgents).where(and(eq(commissionAgents.id, id), eq(commissionAgents.tenantAdminId, tenant)));
-    const [agent] = await (lock ? query.for('update') : query);
-    if (!agent) throw new CommissionError(404, 'Agent not found');
-    return agent;
+    const query = tx.select().from(commissionAffiliates).where(and(eq(commissionAffiliates.id, id), eq(commissionAffiliates.tenantAdminId, tenant)));
+    const [affiliate] = await (lock ? query.for('update') : query);
+    if (!affiliate) throw new CommissionError(404, 'Affiliate not found');
+    return affiliate;
 }
 
 // Serialize agreement creation with collection attribution within a tenant.
@@ -54,12 +54,12 @@ export const agreementBatchSchema = z.object({
     effectiveFrom: z.iso.datetime({ offset: true }).optional(),
 }).strict();
 
-export async function addAgreements(tenant: string, agentId: string, input: z.infer<typeof agreementBatchSchema>) {
+export async function addAgreements(tenant: string, affiliateId: string, input: z.infer<typeof agreementBatchSchema>) {
     const { scopes, ...terms } = agreementBatchSchema.parse(input);
     return db.transaction(async tx => {
         await lockTenant(tx, tenant);
-        const agent = await ownedAgent(tx, tenant, agentId, true);
-        if (agent.status !== 'active') throw new CommissionError(409, 'Archived agents cannot receive new agreements');
+        const affiliate = await ownedAffiliate(tx, tenant, affiliateId, true);
+        if (affiliate.status !== 'active') throw new CommissionError(409, 'Archived affiliates cannot receive new agreements');
         const [{ now }] = await tx.select({ now: sql<string>`clock_timestamp()::text` }).from(adminUser).where(eq(adminUser.id, tenant));
         const current = new Date(now!);
         const effectiveFrom = terms.effectiveFrom ? new Date(terms.effectiveFrom) : current;
@@ -76,17 +76,17 @@ export async function addAgreements(tenant: string, agentId: string, input: z.in
             if (latest && effectiveFrom <= latest.effectiveFrom) throw new CommissionError(409, 'Effective time must follow the latest scope agreement');
         }
         return tx.insert(commissionAgreements).values(scopes.map(scope => ({
-            ...scope, ...terms, effectiveFrom, tenantAdminId: tenant, actorAdminId: tenant, agentId,
+            ...scope, ...terms, effectiveFrom, tenantAdminId: tenant, actorAdminId: tenant, affiliateId,
         }))).returning();
     });
 }
 
-export async function addAgreement(tenant: string, agentId: string, input: {
+export async function addAgreement(tenant: string, affiliateId: string, input: {
     scopeType: 'nas' | 'service_account'; scopeId: string; rateBps: number;
     basis: 'confirmed_collection_gross'; effectiveFrom?: string;
 }) {
     const { scopeType, scopeId, ...terms } = input;
-    const [row] = await addAgreements(tenant, agentId, { scopes: [{ scopeType, scopeId }], ...terms });
+    const [row] = await addAgreements(tenant, affiliateId, { scopes: [{ scopeType, scopeId }], ...terms });
     return row!;
 }
 
@@ -97,7 +97,7 @@ export async function accrueConfirmedCollection(tx: CommissionTx, collection: ty
     const tenant = collection.tenantAdminId;
     if (!tenant || !/^[A-Z]{3}$/.test(collection.currency)) return;
     await lockTenant(tx, tenant);
-    const scopes = [];
+    const scopes: SQL[] = [];
     if (collection.nasDeviceId) scopes.push(and(eq(commissionAgreements.scopeType, 'nas'), eq(commissionAgreements.scopeId, collection.nasDeviceId))!);
     if (collection.pppoeServiceAccountId) scopes.push(and(eq(commissionAgreements.scopeType, 'service_account'), eq(commissionAgreements.scopeId, collection.pppoeServiceAccountId))!);
     if (!scopes.length) return;
@@ -105,15 +105,15 @@ export async function accrueConfirmedCollection(tx: CommissionTx, collection: ty
         eq(commissionAgreements.tenantAdminId, tenant), lte(commissionAgreements.effectiveFrom, collection.recordedAt), or(...scopes),
     )).orderBy(desc(sql`case when ${commissionAgreements.scopeType} = 'service_account' then 1 else 0 end`), desc(commissionAgreements.effectiveFrom)).limit(1);
     if (!agreement) return;
-    const agent = await ownedAgent(tx, tenant, agreement.agentId, true);
-    if (agent.status !== 'active') return;
+    const affiliate = await ownedAffiliate(tx, tenant, agreement.affiliateId, true);
+    if (affiliate.status !== 'active') return;
     const rounded = (cents(collection.amount) * BigInt(agreement.rateBps) + 5000n) / 10000n;
     if (rounded === 0n) return;
     const amount = money(rounded);
     await tx.insert(commissionJournal).values({
-        tenantAdminId: tenant, agentId: agreement.agentId, currency: collection.currency,
+        tenantAdminId: tenant, affiliateId: agreement.affiliateId, currency: collection.currency,
         kind: 'accrual', amount, debitAccount: 'commission_expense', creditAccount: 'available', collectionId: collection.id,
-        snapshot: journalSnapshot({ agreementId: agreement.id, agentId: agreement.agentId, scopeType: agreement.scopeType, scopeId: agreement.scopeId,
+        snapshot: journalSnapshot({ agreementId: agreement.id, affiliateId: agreement.affiliateId, scopeType: agreement.scopeType, scopeId: agreement.scopeId,
             rateBps: agreement.rateBps, basis: agreement.basis, effectiveFrom: agreement.effectiveFrom.toISOString(),
             collectionAmount: collection.amount, collectionRecordedAt: collection.recordedAt.toISOString(),
             transactionId: collection.transactionId, customerUserId: collection.customerUserId,
@@ -122,7 +122,7 @@ export async function accrueConfirmedCollection(tx: CommissionTx, collection: ty
     }).onConflictDoNothing({ target: commissionJournal.collectionId });
 }
 
-export const agentBalanceFields = {
+export const affiliateBalanceFields = {
         currency: commissionJournal.currency,
         available: sql<string>`coalesce(sum(case when ${commissionJournal.creditAccount} = 'available' then ${commissionJournal.amount} when ${commissionJournal.debitAccount} = 'available' then -${commissionJournal.amount} else 0.00 end),0.00)::text`,
         reserved: sql<string>`coalesce(sum(case when ${commissionJournal.creditAccount} = 'reserved' then ${commissionJournal.amount} when ${commissionJournal.debitAccount} = 'reserved' then -${commissionJournal.amount} else 0.00 end),0.00)::text`,
@@ -130,8 +130,8 @@ export const agentBalanceFields = {
         earned: sql<string>`coalesce(sum(case when ${commissionJournal.kind} = 'accrual' then ${commissionJournal.amount} else 0.00 end),0.00)::text`,
 };
 
-export async function agentBalances(tx: CommissionTx | typeof db, tenant: string, agentId: string) {
-    const rows = await tx.select(agentBalanceFields).from(commissionJournal).where(and(eq(commissionJournal.tenantAdminId, tenant), eq(commissionJournal.agentId, agentId))).groupBy(commissionJournal.currency);
+export async function affiliateBalances(tx: CommissionTx | typeof db, tenant: string, affiliateId: string) {
+    const rows = await tx.select(affiliateBalanceFields).from(commissionJournal).where(and(eq(commissionJournal.tenantAdminId, tenant), eq(commissionJournal.affiliateId, affiliateId))).groupBy(commissionJournal.currency);
     return rows;
 }
 
@@ -141,53 +141,53 @@ type WithdrawalActor = {
     payout: (tx: CommissionTx) => Promise<Record<string, unknown>>;
 };
 
-function intentScope(tenant: string, agentId: string, actor?: WithdrawalActor) {
-    return and(eq(commissionWithdrawalIntents.tenantAdminId, tenant), eq(commissionWithdrawalIntents.agentId, agentId),
-        eq(commissionWithdrawalIntents.actorType, actor ? 'AGENT' : 'ADMIN'), eq(commissionWithdrawalIntents.actorUserId, actor?.userId ?? tenant));
+function intentScope(tenant: string, affiliateId: string, actor?: WithdrawalActor) {
+    return and(eq(commissionWithdrawalIntents.tenantAdminId, tenant), eq(commissionWithdrawalIntents.affiliateId, affiliateId),
+        eq(commissionWithdrawalIntents.actorType, actor ? 'AFFILIATE' : 'ADMIN'), eq(commissionWithdrawalIntents.actorUserId, actor?.userId ?? tenant));
 }
 
 function publicIntent(row: typeof commissionWithdrawalIntents.$inferSelect) {
     return { id: row.id, amount: row.amount, currency: row.currency, note: row.note, withdrawalId: row.withdrawalId };
 }
 
-// All intent and ledger mutations share the tenant -> agent -> membership lock
+// All intent and ledger mutations share the tenant -> affiliate -> membership lock
 // order. The unresolved uniqueness constraint is a second line of defense.
-export async function withdrawalIntent(tenant: string, agentId: string, actor?: WithdrawalActor, input?: {
+export async function withdrawalIntent(tenant: string, affiliateId: string, actor?: WithdrawalActor, input?: {
     amount: string; currency: string; note?: string; previousIntentId: string | null;
 }) {
     return db.transaction(async tx => {
         await lockTenant(tx, tenant);
-        const agent = await ownedAgent(tx, tenant, agentId, true);
+        const affiliate = await ownedAffiliate(tx, tenant, affiliateId, true);
         if (actor) await actor.authorize(tx);
-        const [latest] = await tx.select().from(commissionWithdrawalIntents).where(intentScope(tenant, agentId, actor))
+        const [latest] = await tx.select().from(commissionWithdrawalIntents).where(intentScope(tenant, affiliateId, actor))
             .orderBy(desc(commissionWithdrawalIntents.sequence)).limit(1);
         if (latest && !latest.resolution) return { intent: publicIntent(latest), previousIntentId: latest.id };
         if (!input) return { intent: null, previousIntentId: latest?.id ?? null };
         if (input.previousIntentId !== (latest?.id ?? null)) throw new CommissionError(409, 'Withdrawal request changed in another tab. Reload and review before starting a new request');
-        if (agent.status !== 'active') throw new CommissionError(409, 'Archived agents cannot request withdrawals');
+        if (affiliate.status !== 'active') throw new CommissionError(409, 'Archived affiliates cannot request withdrawals');
         const amount = money(cents(input.amount));
         if (cents(amount) === 0n) throw new CommissionError(400, 'Withdrawal amount must be positive');
         const payoutSnapshot = actor ? await actor.payout(tx) : undefined;
-        const [row] = await tx.insert(commissionWithdrawalIntents).values({ tenantAdminId: tenant, agentId,
-            actorType: actor ? 'AGENT' : 'ADMIN', actorUserId: actor?.userId ?? tenant,
+        const [row] = await tx.insert(commissionWithdrawalIntents).values({ tenantAdminId: tenant, affiliateId,
+            actorType: actor ? 'AFFILIATE' : 'ADMIN', actorUserId: actor?.userId ?? tenant,
             amount, currency: input.currency, note: input.note,
             ...(payoutSnapshot ? { payoutSnapshot: journalSnapshot(payoutSnapshot) } : {}) }).returning();
         return { intent: publicIntent(row!), previousIntentId: row!.id };
     });
 }
 
-async function ownedIntent(tx: CommissionTx, tenant: string, agentId: string, id: string, actor?: WithdrawalActor) {
-    const [row] = await tx.select().from(commissionWithdrawalIntents).where(and(intentScope(tenant, agentId, actor), eq(commissionWithdrawalIntents.id, z.uuid().parse(id)))).for('update');
+async function ownedIntent(tx: CommissionTx, tenant: string, affiliateId: string, id: string, actor?: WithdrawalActor) {
+    const [row] = await tx.select().from(commissionWithdrawalIntents).where(and(intentScope(tenant, affiliateId, actor), eq(commissionWithdrawalIntents.id, z.uuid().parse(id)))).for('update');
     if (!row) throw new CommissionError(404, 'Withdrawal intent not found');
     return row;
 }
 
-export async function resolveWithdrawalIntent(tenant: string, agentId: string, id: string, resolution: 'acknowledged' | 'cancelled', actor?: WithdrawalActor) {
+export async function resolveWithdrawalIntent(tenant: string, affiliateId: string, id: string, resolution: 'acknowledged' | 'cancelled', actor?: WithdrawalActor) {
     return db.transaction(async tx => {
         await lockTenant(tx, tenant);
-        await ownedAgent(tx, tenant, agentId, true);
+        await ownedAffiliate(tx, tenant, affiliateId, true);
         if (actor) await actor.authorize(tx);
-        const row = await ownedIntent(tx, tenant, agentId, id, actor);
+        const row = await ownedIntent(tx, tenant, affiliateId, id, actor);
         if (row.resolution === resolution) return;
         if (row.resolution || (resolution === 'acknowledged' ? !row.withdrawalId : !!row.withdrawalId))
             throw new CommissionError(409, 'Only confirmed requests can be acknowledged and only unreserved requests can be cancelled');
@@ -195,51 +195,51 @@ export async function resolveWithdrawalIntent(tenant: string, agentId: string, i
     });
 }
 
-export async function reserveWithdrawal(tenant: string, agentId: string, input: { intentId: string }, actor?: WithdrawalActor) {
+export async function reserveWithdrawal(tenant: string, affiliateId: string, input: { intentId: string }, actor?: WithdrawalActor) {
     return db.transaction(async tx => {
         await lockTenant(tx, tenant);
-        const agent = await ownedAgent(tx, tenant, agentId, true);
+        const affiliate = await ownedAffiliate(tx, tenant, affiliateId, true);
         if (actor) await actor.authorize(tx);
-        const intent = await ownedIntent(tx, tenant, agentId, input.intentId, actor);
+        const intent = await ownedIntent(tx, tenant, affiliateId, input.intentId, actor);
         if (intent.withdrawalId) {
-            const [existing] = await tx.select().from(commissionWithdrawals).where(and(eq(commissionWithdrawals.id, intent.withdrawalId), eq(commissionWithdrawals.tenantAdminId, tenant), eq(commissionWithdrawals.agentId, agentId)));
+            const [existing] = await tx.select().from(commissionWithdrawals).where(and(eq(commissionWithdrawals.id, intent.withdrawalId), eq(commissionWithdrawals.tenantAdminId, tenant), eq(commissionWithdrawals.affiliateId, affiliateId)));
             if (!existing) throw new CommissionError(409, 'Withdrawal receipt is unavailable');
             return existing;
         }
         if (intent.resolution) throw new CommissionError(409, 'Withdrawal intent is cancelled');
-        if (agent.status !== 'active') throw new CommissionError(409, 'Archived agents cannot request withdrawals');
+        if (affiliate.status !== 'active') throw new CommissionError(409, 'Archived affiliates cannot request withdrawals');
         const payoutSnapshot = actor ? await actor.payout(tx) : undefined;
         if (actor && payoutSnapshot?.profileId !== intent.payoutSnapshot?.profileId) throw new CommissionError(409, 'Payout destination changed. Cancel this unreserved intent and review a new request');
         const { amount, currency, note } = intent;
-        const balance = (await agentBalances(tx, tenant, agentId)).find(b => b.currency === currency);
+        const balance = (await affiliateBalances(tx, tenant, affiliateId)).find(b => b.currency === currency);
         if (!balance || cents(balance.available) < cents(amount)) throw new CommissionError(409, 'Insufficient available commission');
-        const [row] = await tx.insert(commissionWithdrawals).values({ amount, currency, note, idempotencyKey: intent.id, tenantAdminId: tenant, agentId,
+        const [row] = await tx.insert(commissionWithdrawals).values({ amount, currency, note, idempotencyKey: intent.id, tenantAdminId: tenant, affiliateId,
             ...(payoutSnapshot ? { payoutSnapshot: journalSnapshot(payoutSnapshot) } : {}) }).returning();
-        await tx.insert(commissionJournal).values({ tenantAdminId: tenant, agentId, currency, amount,
+        await tx.insert(commissionJournal).values({ tenantAdminId: tenant, affiliateId, currency, amount,
             kind: 'reserve', debitAccount: 'available', creditAccount: 'reserved', withdrawalId: row!.id,
-            snapshot: journalSnapshot({ ...(actor ? { actorType: 'AGENT', actorAgentUserId: actor.userId } : { actorAdminId: tenant }), intentId: intent.id, note, ...(payoutSnapshot ? { payoutSnapshot } : {}) }) });
+            snapshot: journalSnapshot({ ...(actor ? { actorType: 'AFFILIATE', actorAffiliateUserId: actor.userId } : { actorAdminId: tenant }), intentId: intent.id, note, ...(payoutSnapshot ? { payoutSnapshot } : {}) }) });
         await tx.insert(commissionWithdrawalEvents).values({ withdrawalId: row!.id, status: 'reserved',
-            ...(actor ? { actorType: 'AGENT' as const, actorAgentUserId: actor.userId } : { actorAdminId: tenant }) });
+            ...(actor ? { actorType: 'AFFILIATE' as const, actorAffiliateUserId: actor.userId } : { actorAdminId: tenant }) });
         await tx.update(commissionWithdrawalIntents).set({ withdrawalId: row!.id }).where(eq(commissionWithdrawalIntents.id, intent.id));
         return row!;
     });
 }
 
-export async function updateAgent(tenant: string, agentId: string, input: { name?: string; phone?: string | null; notes?: string | null; status?: 'active' | 'archived' }) {
+export async function updateAffiliate(tenant: string, affiliateId: string, input: { name?: string; phone?: string | null; notes?: string | null; status?: 'active' | 'archived' }) {
     return db.transaction(async tx => {
         await lockTenant(tx, tenant);
-        await ownedAgent(tx, tenant, agentId, true);
-        const [row] = await tx.update(commissionAgents).set(input).where(and(eq(commissionAgents.id, agentId), eq(commissionAgents.tenantAdminId, tenant))).returning();
+        await ownedAffiliate(tx, tenant, affiliateId, true);
+        const [row] = await tx.update(commissionAffiliates).set(input).where(and(eq(commissionAffiliates.id, affiliateId), eq(commissionAffiliates.tenantAdminId, tenant))).returning();
         return row!;
     });
 }
 
-export async function transitionWithdrawal(tenant: string, agentId: string, id: string, action: 'approve' | 'reject' | 'paid', input: { reason?: string; reference?: string; evidence?: string }) {
+export async function transitionWithdrawal(tenant: string, affiliateId: string, id: string, action: 'approve' | 'reject' | 'paid', input: { reason?: string; reference?: string; evidence?: string }) {
     z.string().uuid().parse(id);
     return db.transaction(async tx => {
         await lockTenant(tx, tenant);
-        await ownedAgent(tx, tenant, agentId, true);
-        const [row] = await tx.select().from(commissionWithdrawals).where(and(eq(commissionWithdrawals.id, id), eq(commissionWithdrawals.agentId, agentId), eq(commissionWithdrawals.tenantAdminId, tenant))).for('update');
+        await ownedAffiliate(tx, tenant, affiliateId, true);
+        const [row] = await tx.select().from(commissionWithdrawals).where(and(eq(commissionWithdrawals.id, id), eq(commissionWithdrawals.affiliateId, affiliateId), eq(commissionWithdrawals.tenantAdminId, tenant))).for('update');
         if (!row) throw new CommissionError(404, 'Withdrawal not found');
         const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'paid';
         if (row.status === status) {
@@ -254,7 +254,7 @@ export async function transitionWithdrawal(tenant: string, agentId: string, id: 
             ...(action === 'paid' ? { reference: input.reference, evidence: input.evidence } : {}),
         }).where(eq(commissionWithdrawals.id, id)).returning();
         await tx.insert(commissionWithdrawalEvents).values({ withdrawalId: id, status, actorAdminId: tenant, ...input });
-        if (action !== 'approve') await tx.insert(commissionJournal).values({ tenantAdminId: tenant, agentId, currency: row.currency, amount: row.amount,
+        if (action !== 'approve') await tx.insert(commissionJournal).values({ tenantAdminId: tenant, affiliateId, currency: row.currency, amount: row.amount,
             withdrawalId: id, kind: action === 'reject' ? 'release' : 'paid', debitAccount: 'reserved', creditAccount: action === 'reject' ? 'available' : 'external_payment',
             snapshot: journalSnapshot({ actorAdminId: tenant, ...input }),
         });

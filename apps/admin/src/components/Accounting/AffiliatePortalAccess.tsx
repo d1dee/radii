@@ -1,11 +1,11 @@
 import {
-    getAgentPortalAccess,
-    linkAgentPortalAccess,
-    revokeAgentPortalAccess,
-    verifyAgentPayoutProfile,
-    type Agent,
-    type AgentPayoutProfile,
-    type AgentPortalAccess as PortalAccess,
+    getAffiliatePortalAccess,
+    linkAffiliatePortalAccess,
+    revokeAffiliatePortalAccess,
+    verifyAffiliatePayoutProfile,
+    type Affiliate,
+    type AffiliatePayoutProfile,
+    type AffiliatePortalAccess as PortalAccess,
 } from '@/lib/accountingApi';
 import { formatDateTime } from '@/lib/format';
 import {
@@ -29,15 +29,15 @@ import { useEffect, useState } from 'react';
 type Action =
     | { kind: 'link' }
     | { kind: 'revoke' }
-    | { kind: 'verify'; profile: AgentPayoutProfile };
+    | { kind: 'verify'; profile: AffiliatePayoutProfile };
 
-export function AgentPortalAccess({
-    agent,
+export function AffiliatePortalAccess({
+    affiliate,
     linkRequest = 0,
     onLinkRequestHandled,
     onDialogChange,
 }: {
-    agent: Agent;
+    affiliate: Affiliate;
     linkRequest?: number;
     onLinkRequestHandled?: () => void;
     onDialogChange?: (opened: boolean) => void;
@@ -66,7 +66,7 @@ export function AgentPortalAccess({
         const load = async () => {
             if (refreshing) return;
             refreshing = true;
-            const result = await getAgentPortalAccess(agent.id);
+            const result = await getAffiliatePortalAccess(affiliate.id);
             refreshing = false;
             if (cancelled) return;
             setLoading(false);
@@ -88,19 +88,19 @@ export function AgentPortalAccess({
             cancelled = true;
             clearInterval(timer);
         };
-    }, [agent.id, revision]);
+    }, [affiliate.id, revision]);
     const membership = data?.membership;
     const profile = data?.payoutProfile;
     useEffect(() => {
         if (!linkRequest || loading || !data) return;
         onLinkRequestHandled?.();
-        if (membership || agent.status !== 'active') return;
+        if (membership || affiliate.status !== 'active') return;
         setEmail('');
         setEvidence('');
         setConfirmed(false);
         setActionError('');
         setAction({ kind: 'link' });
-    }, [linkRequest, loading, data, membership, agent.status, onLinkRequestHandled]);
+    }, [linkRequest, loading, data, membership, affiliate.status, onLinkRequestHandled]);
     function open(next: Action) {
         setEmail(membership?.email ?? '');
         setEvidence('');
@@ -121,14 +121,14 @@ export function AgentPortalAccess({
         setActionError('');
         const result =
             action.kind === 'link'
-                ? await linkAgentPortalAccess(
-                      agent.id,
+                ? await linkAffiliatePortalAccess(
+                      affiliate.id,
                       membership?.email ?? email.trim(),
                   )
                 : action.kind === 'revoke'
-                  ? await revokeAgentPortalAccess(agent.id)
-                  : await verifyAgentPayoutProfile(
-                        agent.id,
+                  ? await revokeAffiliatePortalAccess(affiliate.id)
+                  : await verifyAffiliatePayoutProfile(
+                        affiliate.id,
                         action.profile.id,
                         evidence.trim(),
                     );
@@ -158,7 +158,7 @@ export function AgentPortalAccess({
               ? 'Revoke portal access'
               : membership
                 ? 'Reactivate portal access'
-                : 'Link registered agent';
+                : 'Link registered affiliate';
     return (
         <Stack>
             {notice && (
@@ -210,7 +210,7 @@ export function AgentPortalAccess({
                                         {formatDateTime(membership.updatedAt)}
                                     </Text>
                                     <Text size='sm'>
-                                        This accounting agent is permanently
+                                        This accounting affiliate is permanently
                                         linked to this login. Revocation does
                                         not permit transfer to a different
                                         identity.
@@ -218,7 +218,7 @@ export function AgentPortalAccess({
                                 </>
                             ) : (
                                 <Text size='sm'>
-                                    No external login can access this agent's
+                                    No external login can access this affiliate's
                                     accounting records.
                                 </Text>
                             )}
@@ -233,17 +233,17 @@ export function AgentPortalAccess({
                                     </Button>
                                 ) : membership ? (
                                     <Button
-                                        disabled={agent.status !== 'active'}
+                                        disabled={affiliate.status !== 'active'}
                                         onClick={() => open({ kind: 'link' })}
                                     >
                                         Reactivate portal access
                                     </Button>
                                 ) : null}
                             </Group>
-                            {agent.status === 'archived' && (
+                            {affiliate.status === 'archived' && (
                                 <Alert color='orange'>
-                                    Archived agents cannot use the portal.
-                                    Reactivating the accounting agent does not
+                                    Archived affiliates cannot use the portal.
+                                    Reactivating the accounting affiliate does not
                                     undo a separate access revocation.
                                 </Alert>
                             )}
@@ -314,7 +314,7 @@ export function AgentPortalAccess({
                                             disabled={
                                                 membership?.status !==
                                                     'active' ||
-                                                agent.status !== 'active'
+                                                affiliate.status !== 'active'
                                             }
                                             onClick={() =>
                                                 open({
@@ -330,7 +330,7 @@ export function AgentPortalAccess({
                             ) : (
                                 <Text size='sm'>
                                     No payout destination submitted. The linked
-                                    agent must submit one in the portal before
+                                    affiliate must submit one in the portal before
                                     it can be verified.
                                 </Text>
                             )}
@@ -362,7 +362,7 @@ export function AgentPortalAccess({
                         {action?.kind === 'link' ? (
                             <>
                                 <Alert color='orange'>
-                                    This grants access to this agent's
+                                    This grants access to this affiliate's
                                     statements and withdrawal requests. The
                                     identity must already be registered and
                                     email-verified. The link cannot be
@@ -371,7 +371,7 @@ export function AgentPortalAccess({
                                 <TextInput
                                     pb='xs'
                                     label='Verified registered email'
-                                    description='Confirm the email directly with the intended agent before granting access.'
+                                    description='Confirm the email directly with the intended affiliate before granting access.'
                                     descriptionProps={{ mb: 'xs' }}
                                     type='email'
                                     required
@@ -386,7 +386,7 @@ export function AgentPortalAccess({
                         ) : action?.kind === 'revoke' ? (
                             <Text>
                                 Revoke {membership?.email}'s portal reads and
-                                actions for this agent. Earnings, balances,
+                                actions for this affiliate. Earnings, balances,
                                 agreements, reservations and audit records
                                 remain intact. Admin withdrawal processing
                                 remains available.
@@ -437,7 +437,7 @@ export function AgentPortalAccess({
                                     ? 'I independently verified this exact payout destination.'
                                     : action?.kind === 'revoke'
                                       ? 'I confirm revoking this identity access without deleting financial records.'
-                                      : 'I confirmed this registered identity belongs to the intended agent.'
+                                      : 'I confirmed this registered identity belongs to the intended affiliate.'
                             }
                             checked={confirmed}
                             disabled={busy}

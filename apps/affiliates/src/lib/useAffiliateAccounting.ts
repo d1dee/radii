@@ -24,8 +24,8 @@ type AccountingData = {
     chart: EarningsChartData | null;
 };
 
-export function useAgentAccounting(
-    agentId: string,
+export function useAffiliateAccounting(
+    affiliateId: string,
     tab: string,
     page: number,
     perPage: number,
@@ -42,7 +42,7 @@ export function useAgentAccounting(
     useEffect(() => {
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
-        const root = `/${agentId}`;
+        const root = `/${affiliateId}`;
         const query = `?page=${page}&perPage=${perPage}`;
         setData(null);
         setError('');
@@ -85,7 +85,7 @@ export function useAgentAccounting(
                           controller.signal,
                       )
                     : Promise.resolve(null),
-                readIntent(agentId, controller.signal),
+                readIntent(affiliateId, controller.signal),
                 tab === 'statement'
                     ? request<Page<EarningsRow>>(
                           `${root}/earnings?page=${earningsPaging.page}&perPage=${earningsPaging.perPage}`,
@@ -154,7 +154,7 @@ export function useAgentAccounting(
             controller.abort();
         };
     }, [
-        agentId,
+        affiliateId,
         tab,
         page,
         perPage,

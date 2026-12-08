@@ -17,6 +17,8 @@ export default defineConfig(({ command, mode }) => {
         optimizeDeps: {
             // Bun workspace updates can leave stale optimized React bundles.
             force: true,
+            // Pre-bundle the CommonJS library used by the lazy Excel export.
+            include: ['exceljs'],
         },
         resolve: {
             alias: {

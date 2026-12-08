@@ -1,4 +1,4 @@
-// Admin and external-agent transactional email through Resend. Customer
+// Admin and external-affiliate transactional email through Resend. Customer
 // phone+PIN accounts remain separate and never receive these emails.
 //
 // When RESEND_API_KEY is not set, delivery is skipped and logged without
@@ -106,20 +106,20 @@ export async function sendAdminOtpEmail(
     }
 }
 
-export async function sendAgentOtpEmail(input: AdminOtpEmailInput): Promise<void> {
-    logOtpForDebug('agent', input.type, input.otp);
+export async function sendAffiliateOtpEmail(input: AdminOtpEmailInput): Promise<void> {
+    logOtpForDebug('affiliate', input.type, input.otp);
     if (!env.resend.apiKey) {
-        logger.warn('Agent OTP email delivery unavailable; Resend is not configured', { otpType: input.type });
+        logger.warn('Affiliate OTP email delivery unavailable; Resend is not configured', { otpType: input.type });
         return;
     }
     try {
         const res = await fetch('https://api.resend.com/emails', {
             method: 'POST', headers: { Authorization: `Bearer ${env.resend.apiKey}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ from: env.resend.from, to: input.email,
-                subject: input.type === 'forget-password' ? 'Your Radii agent password reset code' : 'Verify your Radii agent email',
-                text: `Radii Agent Portal\n\nYour ${input.type === 'forget-password' ? 'password reset' : 'email verification'} code is ${input.otp}. It expires in 5 minutes.\n\nIf you did not request this, ignore this email. Never share this code.`,
+                subject: input.type === 'forget-password' ? 'Your Radii affiliate password reset code' : 'Verify your Radii affiliate email',
+                text: `Radii Affiliate Portal\n\nYour ${input.type === 'forget-password' ? 'password reset' : 'email verification'} code is ${input.otp}. It expires in 5 minutes.\n\nIf you did not request this, ignore this email. Never share this code.`,
             }),
         });
-        if (!res.ok) logger.error('Resend rejected agent OTP email', { status: res.status });
-    } catch (error) { logger.error('Could not deliver agent OTP email', { error }); }
+        if (!res.ok) logger.error('Resend rejected affiliate OTP email', { status: res.status });
+    } catch (error) { logger.error('Could not deliver affiliate OTP email', { error }); }
 }

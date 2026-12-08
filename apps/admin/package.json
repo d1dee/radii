@@ -29,6 +29,8 @@
         "dayjs": "^1.11.23",
         "exceljs": "^4.4.0",
         "fuse.js": "^7.5.0",
+        "jspdf": "^4.2.1",
+        "jspdf-autotable": "^5.0.9",
         "libphonenumber-js": "^1.13.12",
         "react": "^19.2.8",
         "react-dom": "^19.2.8",

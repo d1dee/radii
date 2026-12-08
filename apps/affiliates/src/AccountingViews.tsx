@@ -93,7 +93,7 @@ export type Paging = {
 export type AccessEvent = {
     id: string;
     action: string;
-    actorType: 'ADMIN' | 'AGENT';
+    actorType: 'ADMIN' | 'AFFILIATE';
     createdAt: string;
 };
 
@@ -132,7 +132,7 @@ export function AccountActivityView({
                                         'Actor',
                                         event.actorType === 'ADMIN'
                                             ? 'Operator'
-                                            : 'Agent',
+                                            : 'Affiliate',
                                     ],
                                 ]}
                             />
@@ -144,7 +144,7 @@ export function AccountActivityView({
                         <Table.Td>{dateTime(event.createdAt)}</Table.Td>
                         <Table.Td>{event.action.replaceAll('_', ' ')}</Table.Td>
                         <Table.Td>
-                            {event.actorType === 'ADMIN' ? 'Operator' : 'Agent'}
+                            {event.actorType === 'ADMIN' ? 'Operator' : 'Affiliate'}
                         </Table.Td>
                     </ExpandableTableRow>
                 ))}

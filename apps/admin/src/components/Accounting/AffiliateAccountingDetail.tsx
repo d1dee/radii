@@ -1,20 +1,20 @@
 import { TableRowActions } from '@/components/TableRowActions';
 import {
-    getAgent,
-    getAgentPortalAccess,
-    getAgentStatement,
+    getAffiliate,
+    getAffiliatePortalAccess,
+    getAffiliateStatement,
     getWithdrawalIntent,
     listAgreements,
     listWithdrawals,
-    updateAgent,
+    updateAffiliate,
     type AccountingPage,
-    type Agent,
-    type AgentAgreementDetail,
-    type AgentJournal,
-    type AgentStatement,
-    type AgentWithdrawal,
+    type Affiliate,
+    type AffiliateAgreementDetail,
+    type AffiliateJournal,
+    type AffiliateStatement,
+    type AffiliateWithdrawal,
 } from '@/lib/accountingApi';
-import { exportAgentAccounting } from '@/lib/accountingExport';
+import { exportAffiliateAccounting } from '@/lib/accountingExport';
 import { accountingMoney } from '@/lib/accountingMoney';
 import { formatDateTime } from '@/lib/format';
 import { tableRowNumber } from '@/lib/pagination';
@@ -49,22 +49,22 @@ import {
 } from 'react-icons/md';
 import classes from './Accounting.module.css';
 import { AccountingRow, AccountingTable } from './AccountingTable';
-import { AgentForm } from './AgentForm';
-import { AgentPortalAccess } from './AgentPortalAccess';
+import { AffiliateForm } from './AffiliateForm';
+import { AffiliatePortalAccess } from './AffiliatePortalAccess';
 import { AgreementForm } from './AgreementForm';
 import { WithdrawalAudit } from './WithdrawalAudit';
 import { WithdrawalForm } from './WithdrawalForm';
 
 type Detail = {
-    agent: Agent;
+    affiliate: Affiliate;
     email: string | null;
-    statement: AgentStatement;
-    agreements: AccountingPage<AgentAgreementDetail>;
-    withdrawals: AccountingPage<AgentWithdrawal>;
+    statement: AffiliateStatement;
+    agreements: AccountingPage<AffiliateAgreementDetail>;
+    withdrawals: AccountingPage<AffiliateWithdrawal>;
 };
 type FinancialAction = {
     action: 'request' | 'approve' | 'reject' | 'paid';
-    withdrawal?: AgentWithdrawal;
+    withdrawal?: AffiliateWithdrawal;
 };
 const journalLabels = {
     accrual: 'Commission earned',
@@ -79,13 +79,13 @@ const accountLabels: Record<string, string> = {
     external_payment: 'External payout',
 };
 
-export function AgentAccountingDetail({
+export function AffiliateAccountingDetail({
     id,
-    onAgentUpdated,
+    onAffiliateUpdated,
     onClose,
 }: {
     id: string;
-    onAgentUpdated?: (agent: Agent) => void;
+    onAffiliateUpdated?: (affiliate: Affiliate) => void;
     onClose: () => void;
 }) {
     const [data, setData] = useState<Detail | null>(null);
@@ -115,7 +115,7 @@ export function AgentAccountingDetail({
         };
     }, [id]);
     const [auditId, setAuditId] = useState<string | null>(null);
-    const [journal, setJournal] = useState<AgentJournal | null>(null);
+    const [journal, setJournal] = useState<AffiliateJournal | null>(null);
     const [portalDialogOpen, setPortalDialogOpen] = useState(false);
     const [linkAccountRequest, setLinkAccountRequest] = useState(0);
     const [notice, setNotice] = useState('');
@@ -138,19 +138,19 @@ export function AgentAccountingDetail({
         const load = async () => {
             if (refreshing) return;
             refreshing = true;
-            const [agent, statement, agreements, withdrawals, portalAccess] =
+            const [affiliate, statement, agreements, withdrawals, portalAccess] =
                 await Promise.all([
-                    getAgent(id),
-                    getAgentStatement(id, statementPage),
+                    getAffiliate(id),
+                    getAffiliateStatement(id, statementPage),
                     listAgreements(id, agreementPage),
                     listWithdrawals(id, withdrawalPage),
-                    getAgentPortalAccess(id),
+                    getAffiliatePortalAccess(id),
                 ]);
             refreshing = false;
             if (cancelled) return;
             setLoading(false);
             for (const response of [
-                agent,
+                affiliate,
                 statement,
                 agreements,
                 withdrawals,
@@ -161,11 +161,11 @@ export function AgentAccountingDetail({
                 }
             }
             if (
-                !agent.success ||
+                !affiliate.success ||
                 !statement.success ||
                 !agreements.success ||
                 !withdrawals.success ||
-                !agent.data ||
+                !affiliate.data ||
                 !statement.data ||
                 !agreements.data ||
                 !withdrawals.data
@@ -175,7 +175,7 @@ export function AgentAccountingDetail({
             }
             setError('');
             setData({
-                agent: agent.data,
+                affiliate: affiliate.data,
                 email: portalAccess.success
                     ? (portalAccess.data?.membership?.email ?? null)
                     : null,
@@ -199,8 +199,8 @@ export function AgentAccountingDetail({
         if (!data || statusBusy || !statusConfirmed) return;
         setStatusBusy(true);
         setStatusError('');
-        const result = await updateAgent(id, {
-            status: data.agent.status === 'active' ? 'archived' : 'active',
+        const result = await updateAffiliate(id, {
+            status: data.affiliate.status === 'active' ? 'archived' : 'active',
         });
         setStatusBusy(false);
         if (!result.success) {
@@ -208,16 +208,16 @@ export function AgentAccountingDetail({
             return;
         }
         setStatusModal(false);
-        if (result.data) onAgentUpdated?.(result.data);
-        refresh('Agent status updated.');
+        if (result.data) onAffiliateUpdated?.(result.data);
+        refresh('Affiliate status updated.');
     }
-    const active = data?.agent.status === 'active';
+    const active = data?.affiliate.status === 'active';
     async function exportAccounting(format: 'excel' | 'pdf') {
         if (!data || exporting) return;
         setExporting(true);
         setExportError('');
         try {
-            await exportAgentAccounting(data.agent, data.email, format);
+            await exportAffiliateAccounting(data.affiliate, data.email, format);
         } catch (error) {
             setExportError(
                 error instanceof Error
@@ -250,11 +250,11 @@ export function AgentAccountingDetail({
                             order={3}
                             style={{ overflowWrap: 'anywhere' }}
                         >
-                            {data?.agent.name ?? 'Agent accounting'}
+                            {data?.affiliate.name ?? 'Affiliate accounting'}
                         </Title>
-                        {(data?.agent.phone || data?.email) && (
+                        {(data?.affiliate.phone || data?.email) && (
                             <Text size='xs' c='dimmed'>
-                                {[data.agent.phone, data.email]
+                                {[data.affiliate.phone, data.email]
                                     .filter(Boolean)
                                     .join(' · ')}
                             </Text>
@@ -293,7 +293,7 @@ export function AgentAccountingDetail({
                                             );
                                         }}
                                     >
-                                        Link agent account
+                                        Link affiliate account
                                     </Button>
                                 )}
                                 <Button
@@ -302,7 +302,7 @@ export function AgentAccountingDetail({
                                     onClick={() => setEditing(true)}
                                     disabled={loading}
                                 >
-                                    Edit agent
+                                    Edit affiliate
                                 </Button>
                                 <Button
                                     size='xs'
@@ -316,8 +316,8 @@ export function AgentAccountingDetail({
                                     }}
                                 >
                                     {active
-                                        ? 'Archive agent'
-                                        : 'Reactivate agent'}
+                                        ? 'Archive affiliate'
+                                        : 'Reactivate affiliate'}
                                 </Button>
                                 <Menu
                                     position='bottom-end'
@@ -328,7 +328,7 @@ export function AgentAccountingDetail({
                                         <ActionIcon
                                             variant='light'
                                             color='gray'
-                                            aria-label='Agent actions'
+                                            aria-label='Affiliate actions'
                                             loading={exporting}
                                             disabled={loading}
                                         >
@@ -345,7 +345,7 @@ export function AgentAccountingDetail({
                                                 );
                                             }}
                                         >
-                                            Link agent account
+                                            Link affiliate account
                                         </Menu.Item>
                                         <Menu.Item
                                             disabled={!active}
@@ -413,7 +413,7 @@ export function AgentAccountingDetail({
                 )}
                 {loading ? (
                     <Center py='xl'>
-                        <Loader aria-label='Loading agent accounting' />
+                        <Loader aria-label='Loading affiliate accounting' />
                     </Center>
                 ) : error ? (
                     <Alert color='red' role='alert'>
@@ -429,10 +429,10 @@ export function AgentAccountingDetail({
                                 {active ? 'Active' : 'Archived'}
                             </Badge>
                             <Text size='xs' c='dimmed'>
-                                Created {formatDateTime(data.agent.createdAt)}
+                                Created {formatDateTime(data.affiliate.createdAt)}
                             </Text>
                         </Group>
-                        {data.agent.notes && (
+                        {data.affiliate.notes && (
                             <Text
                                 size='sm'
                                 style={{
@@ -440,12 +440,12 @@ export function AgentAccountingDetail({
                                     overflowWrap: 'anywhere',
                                 }}
                             >
-                                {data.agent.notes}
+                                {data.affiliate.notes}
                             </Text>
                         )}
                         {!active && (
                             <Alert color='orange'>
-                                Archived agents earn no new commission and
+                                Archived affiliates earn no new commission and
                                 cannot request new withdrawals. Historical
                                 balances and existing withdrawal decisions
                                 remain available.
@@ -457,7 +457,7 @@ export function AgentAccountingDetail({
                             separated by currency. Reserved funds include
                             approved withdrawals. No balance can be edited here.
                         </Text>
-                        <Stack gap='sm' aria-label='Agent balances'>
+                        <Stack gap='sm' aria-label='Affiliate balances'>
                             {data.statement.balances.length === 0 ? (
                                 <Alert color='gray'>
                                     No earnings yet. Balances appear after
@@ -957,9 +957,9 @@ export function AgentAccountingDetail({
                                 </Stack>
                             </Tabs.Panel>
                             <Tabs.Panel value='portal' pt='md'>
-                                <AgentPortalAccess
+                                <AffiliatePortalAccess
                                     key={id}
-                                    agent={data.agent}
+                                    affiliate={data.affiliate}
                                     linkRequest={linkAccountRequest}
                                     onLinkRequestHandled={() =>
                                         setLinkAccountRequest(0)
@@ -971,19 +971,19 @@ export function AgentAccountingDetail({
                     </>
                 ) : null}
                 {editing && data && (
-                    <AgentForm
-                        agent={data.agent}
+                    <AffiliateForm
+                        affiliate={data.affiliate}
                         onClose={() => setEditing(false)}
                         onSaved={(updated) => {
                             setEditing(false);
-                            onAgentUpdated?.(updated);
-                            refresh('Agent updated.');
+                            onAffiliateUpdated?.(updated);
+                            refresh('Affiliate updated.');
                         }}
                     />
                 )}
                 {addingAgreement && (
                     <AgreementForm
-                        agentId={id}
+                        affiliateId={id}
                         onClose={() => setAddingAgreement(false)}
                         onSaved={() => {
                             setAddingAgreement(false);
@@ -1001,7 +1001,7 @@ export function AgentAccountingDetail({
                 {action && data && (
                     <WithdrawalForm
                         key={`${id}:${action.action}:${action.withdrawal?.id ?? 'request'}`}
-                        agentId={id}
+                        affiliateId={id}
                         balances={data.statement.balances}
                         {...action}
                         onClose={() => setAction(null)}
@@ -1015,7 +1015,7 @@ export function AgentAccountingDetail({
                 )}
                 {auditId && (
                     <WithdrawalAudit
-                        agentId={id}
+                        affiliateId={id}
                         withdrawalId={auditId}
                         onClose={() => setAuditId(null)}
                     />
@@ -1243,7 +1243,7 @@ export function AgentAccountingDetail({
                 <Modal
                     opened={statusModal}
                     onClose={() => !statusBusy && setStatusModal(false)}
-                    title={active ? 'Archive agent' : 'Reactivate agent'}
+                    title={active ? 'Archive affiliate' : 'Reactivate affiliate'}
                     closeOnClickOutside={!statusBusy}
                     closeOnEscape={!statusBusy}
                 >
@@ -1260,7 +1260,7 @@ export function AgentAccountingDetail({
                         </Text>
                         <Checkbox
                             pb='xs'
-                            label='I confirm this agent status change.'
+                            label='I confirm this affiliate status change.'
                             checked={statusConfirmed}
                             onChange={(event) =>
                                 setStatusConfirmed(event.currentTarget.checked)
@@ -1280,7 +1280,7 @@ export function AgentAccountingDetail({
                                 disabled={!statusConfirmed}
                                 loading={statusBusy}
                             >
-                                {active ? 'Archive agent' : 'Reactivate agent'}
+                                {active ? 'Archive affiliate' : 'Reactivate affiliate'}
                             </Button>
                         </Group>
                     </Stack>

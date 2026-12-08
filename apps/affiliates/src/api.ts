@@ -13,7 +13,7 @@ export async function request<T>(
 ): Promise<T> {
     let response: Response;
     try {
-        response = await fetch(`/api/agents${path}`, {
+        response = await fetch(`/api/affiliates${path}`, {
             method: body === undefined ? 'GET' : 'POST',
             credentials: 'same-origin',
             cache: 'no-store',
@@ -31,7 +31,7 @@ export async function request<T>(
         if (error instanceof DOMException && error.name === 'AbortError')
             throw error;
         throw new PortalError(
-            'Cannot reach the agent service. Check your connection and retry.',
+            'Cannot reach the affiliate service. Check your connection and retry.',
         );
     }
     if (response.status === 401 && typeof window !== 'undefined') {
@@ -49,14 +49,14 @@ export async function request<T>(
     if (!response.ok || result.success !== true || result.data === undefined) {
         const message =
             response.status === 401
-                ? 'Your agent session has expired. Sign in again. Any saved withdrawal request will keep its original identity.'
+                ? 'Your affiliate session has expired. Sign in again. Any saved withdrawal request will keep its original identity.'
                 : response.status === 403
                   ? typeof result.message === 'string' &&
                     result.message.startsWith('Password confirmation failed')
                       ? result.message
-                      : 'Access is unavailable. Your membership may be revoked, your agent record archived, or your email unverified. Contact your operator.'
+                      : 'Access is unavailable. Your membership may be revoked, your affiliate record archived, or your email unverified. Contact your operator.'
                   : response.status === 404
-                    ? 'This agent account or record is unavailable. Your operator may have revoked access or archived the agent. Contact them to review access.'
+                    ? 'This affiliate account or record is unavailable. Your operator may have revoked access or archived the affiliate. Contact them to review access.'
                     : typeof result.message === 'string' &&
                         result.message !== 'Unauthorized'
                       ? result.message
@@ -72,7 +72,7 @@ export type Page<T> = {
     page: number;
     perPage: number;
 };
-export type Membership = { agentId: string; name: string; tenantName: string };
+export type Membership = { affiliateId: string; name: string; tenantName: string };
 export type Balance = {
     currency: string;
     available: string;

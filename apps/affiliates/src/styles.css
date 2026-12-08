@@ -170,6 +170,38 @@ body {
     max-width: 450px;
     margin: 6vh auto;
 }
+.portal-access-stage {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 48px 0;
+}
+.portal-access-panel {
+    width: 100%;
+    max-width: 520px;
+    margin: auto;
+}
+.portal-access-title {
+    font-size: clamp(28px, 4vw, 36px);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.8px;
+}
+.portal-access-details {
+    width: 100%;
+    border-left: 3px solid var(--portal-rule);
+    padding-left: 20px;
+}
+.portal-access-email {
+    overflow-wrap: anywhere;
+}
+@media (max-width: 36em) {
+    .portal-access-actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
 .money {
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;

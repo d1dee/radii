@@ -3,10 +3,10 @@ import {
     AccountingRow,
     AccountingTable,
 } from '@/components/Accounting/AccountingTable';
-import { AgentAccountingDetail } from '@/components/Accounting/AgentAccountingDetail';
-import { AgentForm } from '@/components/Accounting/AgentForm';
+import { AffiliateAccountingDetail } from '@/components/Accounting/AffiliateAccountingDetail';
+import { AffiliateForm } from '@/components/Accounting/AffiliateForm';
 import { PageLayout } from '@/components/Layout/PageLayout';
-import { listAgents, type AgentSummary } from '@/lib/accountingApi';
+import { listAffiliates, type AffiliateSummary } from '@/lib/accountingApi';
 import { accountingMoney } from '@/lib/accountingMoney';
 import { formatDateTime } from '@/lib/format';
 import { tableRowNumber, useTablePageSize } from '@/lib/pagination';
@@ -29,14 +29,14 @@ import Fuse from 'fuse.js';
 import { useDeferredValue, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-export default function AgentAccountingPage() {
-    return <AgentDirectory />;
+export default function AffiliateAccountingPage() {
+    return <AffiliateDirectory />;
 }
 
-function AgentDirectory() {
-    const { agentId } = useParams();
+function AffiliateDirectory() {
+    const { affiliateId } = useParams();
     const navigate = useNavigate();
-    const [agents, setAgents] = useState<AgentSummary[]>([]);
+    const [affiliates, setAffiliates] = useState<AffiliateSummary[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [revision, setRevision] = useState(0);
@@ -55,14 +55,14 @@ function AgentDirectory() {
         setLoading(true);
         setError('');
         void (async () => {
-            const all: AgentSummary[] = [];
+            const all: AffiliateSummary[] = [];
             for (let next = 1; ; next++) {
-                const response = await listAgents(next);
+                const response = await listAffiliates(next);
                 if (cancelled) return;
                 if (!response.success || !response.data) {
                     setError(
                         response.success
-                            ? 'Could not load agents.'
+                            ? 'Could not load affiliates.'
                             : response.message,
                     );
                     setLoading(false);
@@ -75,7 +75,7 @@ function AgentDirectory() {
                 )
                     break;
             }
-            setAgents(all);
+            setAffiliates(all);
             setLoading(false);
         })();
         return () => {
@@ -83,16 +83,16 @@ function AgentDirectory() {
         };
     }, [revision]);
     const matches = query
-        ? new Fuse(agents, {
+        ? new Fuse(affiliates, {
               keys: ['name', 'phone', 'notes'],
               threshold: 0.3,
               ignoreLocation: true,
           })
               .search(query)
               .map(({ item }) => item)
-        : agents;
+        : affiliates;
     const filtered = matches.filter(
-        (agent) => !status || agent.status === status,
+        (affiliate) => !status || affiliate.status === status,
     );
     const currentPage = Math.min(
         page,
@@ -102,28 +102,28 @@ function AgentDirectory() {
     );
     return (
         <PageLayout
-            label='Agent accounting content'
+            label='Affiliate accounting content'
             header={
                 <Group justify='space-between' align='flex-start'>
                     <Stack gap={4}>
                         <Group>
-                            <Title order={3}>Agent accounting</Title>{' '}
+                            <Title order={3}>Affiliate accounting</Title>{' '}
                             {!loading && !error && (
                                 <Group gap='xs'>
                                     <Badge color='green' variant='light'>
                                         {
-                                            agents.filter(
-                                                (agent) =>
-                                                    agent.status === 'active',
+                                            affiliates.filter(
+                                                (affiliate) =>
+                                                    affiliate.status === 'active',
                                             ).length
                                         }{' '}
                                         active
                                     </Badge>
                                     <Badge color='orange' variant='light'>
                                         {
-                                            agents.filter(
-                                                (agent) =>
-                                                    agent.status === 'archived',
+                                            affiliates.filter(
+                                                (affiliate) =>
+                                                    affiliate.status === 'archived',
                                             ).length
                                         }{' '}
                                         archived
@@ -133,12 +133,12 @@ function AgentDirectory() {
                         </Group>
 
                         <Text c='dimmed' size='sm'>
-                            Manage agents, commission agreements and manual
+                            Manage affiliates, commission agreements and manual
                             withdrawals.
                         </Text>
                     </Stack>
                     <Button onClick={() => setCreating(true)}>
-                        Create agent
+                        Create affiliate
                     </Button>
                 </Group>
             }
@@ -146,8 +146,8 @@ function AgentDirectory() {
             <Group align='flex-start'>
                 <TextInput
                     pb='xs'
-                    aria-label='Search agents'
-                    placeholder='Search agents by name or phone'
+                    aria-label='Search affiliates'
+                    placeholder='Search affiliates by name or phone'
                     value={search}
                     onChange={(event) => {
                         setSearch(event.currentTarget.value);
@@ -157,7 +157,7 @@ function AgentDirectory() {
                 />
                 <Select
                     pb='xs'
-                    aria-label='Agent status'
+                    aria-label='Affiliate status'
                     placeholder='All statuses'
                     clearable
                     data={[
@@ -180,7 +180,7 @@ function AgentDirectory() {
             </Group>
             {loading ? (
                 <Center py='xl'>
-                    <Loader aria-label='Loading agents' />
+                    <Loader aria-label='Loading affiliates' />
                 </Center>
             ) : error ? (
                 <Alert color='red' role='alert'>
@@ -196,7 +196,7 @@ function AgentDirectory() {
                 <AccountingTable
                     headers={[
                         '#',
-                        'Agent',
+                        'Affiliate',
                         'Contact',
                         'Status',
                         'Current agreements',
@@ -211,8 +211,8 @@ function AgentDirectory() {
                     }}
                     page={currentPage}
                     onPage={setPage}
-                    empty='No agents match. Create an agent to begin.'
-                    label='Agents table'
+                    empty='No affiliates match. Create an affiliate to begin.'
+                    label='Affiliates table'
                 >
                     {filtered
                         .slice(
@@ -223,13 +223,13 @@ function AgentDirectory() {
                                 ? undefined
                                 : currentPage * pageSize,
                         )
-                        .map((agent, index) => (
+                        .map((affiliate, index) => (
                             <AccountingRow
-                                key={agent.id}
-                                label={`Open ${agent.name}`}
-                                selected={agent.id === agentId}
+                                key={affiliate.id}
+                                label={`Open ${affiliate.name}`}
+                                selected={affiliate.id === affiliateId}
                                 onOpen={() =>
-                                    navigate(`/agent-accounting/${agent.id}`)
+                                    navigate(`/affiliate-accounting/${affiliate.id}`)
                                 }
                             >
                                 <Table.Td>
@@ -242,11 +242,11 @@ function AgentDirectory() {
                                 <Table.Td>
                                     <Link
                                         className={classes.identity}
-                                        to={`/agent-accounting/${agent.id}`}
+                                        to={`/affiliate-accounting/${affiliate.id}`}
                                     >
-                                        {agent.name}
+                                        {affiliate.name}
                                     </Link>
-                                    {agent.notes && (
+                                    {affiliate.notes && (
                                         <Text
                                             c='dimmed'
                                             size='xs'
@@ -254,43 +254,43 @@ function AgentDirectory() {
                                             lineClamp={2}
                                             style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
                                         >
-                                            {agent.notes}
+                                            {affiliate.notes}
                                         </Text>
                                     )}
                                 </Table.Td>
                                 <Table.Td>
-                                    {agent.phone || 'Not provided'}
-                                    {agent.email && (
+                                    {affiliate.phone || 'Not provided'}
+                                    {affiliate.email && (
                                         <Text c='dimmed' size='xs'>
-                                            {agent.email}
+                                            {affiliate.email}
                                         </Text>
                                     )}
                                 </Table.Td>
                                 <Table.Td>
                                     <Badge
                                         color={
-                                            agent.status === 'active'
+                                            affiliate.status === 'active'
                                                 ? 'green'
                                                 : 'orange'
                                         }
                                     >
-                                        {agent.status === 'active'
+                                        {affiliate.status === 'active'
                                             ? 'Active'
                                             : 'Archived'}
                                     </Badge>
                                 </Table.Td>
                                 <Table.Td>
                                     <Text size='sm' fw={600}>
-                                        {agent.currentAgreementCount}{' '}
-                                        {agent.currentAgreementCount === 1
+                                        {affiliate.currentAgreementCount}{' '}
+                                        {affiliate.currentAgreementCount === 1
                                             ? 'agreement'
                                             : 'agreements'}
                                     </Text>
                                 </Table.Td>
                                 <Table.Td>
-                                    {agent.balances.length ? (
+                                    {affiliate.balances.length ? (
                                         <Stack gap='xs'>
-                                            {agent.balances.map((balance) => (
+                                            {affiliate.balances.map((balance) => (
                                                 <div key={balance.currency}>
                                                     <Text size='sm' fw={600}>
                                                         {accountingMoney(
@@ -325,14 +325,14 @@ function AgentDirectory() {
                                     )}
                                 </Table.Td>
                                 <Table.Td>
-                                    {formatDateTime(agent.createdAt)}
+                                    {formatDateTime(affiliate.createdAt)}
                                 </Table.Td>
                             </AccountingRow>
                         ))}
                 </AccountingTable>
             )}
             {creating && (
-                <AgentForm
+                <AffiliateForm
                     onClose={() => setCreating(false)}
                     onSaved={() => {
                         setCreating(false);
@@ -340,20 +340,20 @@ function AgentDirectory() {
                     }}
                 />
             )}
-            {agentId && (
-                <AgentAccountingDetail
-                    key={agentId}
-                    id={agentId}
+            {affiliateId && (
+                <AffiliateAccountingDetail
+                    key={affiliateId}
+                    id={affiliateId}
                     onClose={() => {
-                        navigate('/agent-accounting');
+                        navigate('/affiliate-accounting');
                         setRevision((value) => value + 1);
                     }}
-                    onAgentUpdated={(updated) =>
-                        setAgents((items) =>
-                            items.map((agent) =>
-                                agent.id === updated.id
-                                    ? { ...agent, ...updated }
-                                    : agent,
+                    onAffiliateUpdated={(updated) =>
+                        setAffiliates((items) =>
+                            items.map((affiliate) =>
+                                affiliate.id === updated.id
+                                    ? { ...affiliate, ...updated }
+                                    : affiliate,
                             ),
                         )
                     }

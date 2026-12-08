@@ -25,8 +25,8 @@ await db.insert(schema.adminUser).values({ id: tenant, name: 'Accounting browser
 await db.insert(schema.user).values({ id: customerId, name: 'Fixture customer', email: `${customerId}@test.invalid` });
 await db.insert(schema.nasDevice).values({ id: nasId, ownerId: tenant, name: 'Fixture router', ipAddress: '192.0.2.230' });
 await db.insert(schema.pppoeServiceAccounts).values({ id: accountId, tenantAdminId: tenant, customerUserId: customerId, nasDeviceId: nasId, label: 'Fixture PPPoE account', username: `fixture-${accountId}`, normalizedPhone: '+254712345607' });
-const [agent] = await db.insert(schema.commissionAgents).values({ tenantAdminId: tenant, name: 'Fixture Agent', phone: '+254712345607', notes: 'External personnel; no login' }).returning();
-await addAgreement(tenant, agent!.id, { scopeType: 'nas', scopeId: nasId, rateBps: 1250, basis: 'confirmed_collection_gross' });
+const [affiliate] = await db.insert(schema.commissionAffiliates).values({ tenantAdminId: tenant, name: 'Fixture Affiliate', phone: '+254712345607', notes: 'External personnel; no login' }).returning();
+await addAgreement(tenant, affiliate!.id, { scopeType: 'nas', scopeId: nasId, rateBps: 1250, basis: 'confirmed_collection_gross' });
 await db.insert(schema.packages).values({ id: packageId, title: 'Fixture package', createdBy: tenant, type: 'hotspot', category: 'test', sessionLength: 3600, price: '1000.00', maxDevices: 1, noExpiry: false, uploadRate: 1, downloadRate: 1, downloadQuota: 0, uploadQuota: 0 });
 await db.transaction(async tx => {
     const [payment] = await tx.insert(schema.packagePayments).values({ userId: customerId, packageId, nasDeviceId: nasId, tenantAdminId: tenant, amount: '1000.00', phoneNumber: '254712345607', status: 'paid' }).returning();
@@ -45,10 +45,10 @@ app.use('*', async (c, next) => {
     await next();
 });
 app.get('/api/admin/auth/get-session', c => c.json({ user, session }));
-app.get('/__fixture', c => c.json({ tenant, agentId: agent!.id, nasId, accountId, customerId, packageId }));
-app.route('/api/admin/agents', routes);
+app.get('/__fixture', c => c.json({ tenant, affiliateId: affiliate!.id, nasId, accountId, customerId, packageId }));
+app.route('/api/admin/affiliates', routes);
 const server = Bun.serve({ hostname: '127.0.0.1', port: 4312, fetch: app.fetch });
-console.info('Commission fixture ready', { port: server.port, tenant, agentId: agent!.id, nasId, accountId });
+console.info('Commission fixture ready', { port: server.port, tenant, affiliateId: affiliate!.id, nasId, accountId });
 let stopping = false;
 async function shutdown() {
     if (stopping) return;
@@ -60,7 +60,7 @@ async function shutdown() {
         await db.delete(schema.commissionJournal).where(eq(schema.commissionJournal.tenantAdminId, tenant));
         await db.delete(schema.commissionWithdrawals).where(eq(schema.commissionWithdrawals.tenantAdminId, tenant));
         await db.delete(schema.commissionAgreements).where(eq(schema.commissionAgreements.tenantAdminId, tenant));
-        await db.delete(schema.commissionAgents).where(eq(schema.commissionAgents.tenantAdminId, tenant));
+        await db.delete(schema.commissionAffiliates).where(eq(schema.commissionAffiliates.tenantAdminId, tenant));
         await db.delete(schema.confirmedCollections).where(eq(schema.confirmedCollections.tenantAdminId, tenant));
         await db.delete(schema.packagePayments).where(eq(schema.packagePayments.tenantAdminId, tenant));
         await db.delete(schema.transaction).where(eq(schema.transaction.userId, customerId));

@@ -22,9 +22,9 @@ import { request, type Membership } from './api';
 import { PageLayout } from './components/PageLayout';
 import { accountViews, type AccountView } from './components/PortalLayout';
 import {
-    useAgentAccounting,
+    useAffiliateAccounting,
     type ReportPaging,
-} from './lib/useAgentAccounting';
+} from './lib/useAffiliateAccounting';
 import { type AuditEvent } from './WithdrawalAudit';
 import { EarningsBreakdown } from './PortalInsights';
 import { PortalOverview } from './PortalOverview';
@@ -65,9 +65,9 @@ export function Dashboard({
         withdrawal: WithdrawalRow;
         events: AuditEvent[];
     } | null>(null);
-    const agentId = membership.agentId;
-    const { data, error, revision, refresh, fail } = useAgentAccounting(
-        agentId,
+    const affiliateId = membership.affiliateId;
+    const { data, error, revision, refresh, fail } = useAffiliateAccounting(
+        affiliateId,
         tab,
         page,
         perPage,
@@ -79,13 +79,13 @@ export function Dashboard({
     useEffect(() => {
         setDetailId(null);
         setDetail(null);
-    }, [agentId, tab, page, perPage, revision]);
+    }, [affiliateId, tab, page, perPage, revision]);
     useEffect(() => {
         if (!detailId) return;
         const controller = new AbortController();
         setDetail(null);
         request<{ withdrawal: WithdrawalRow; events: AuditEvent[] }>(
-            `/${agentId}/withdrawals/${detailId}`,
+            `/${affiliateId}/withdrawals/${detailId}`,
             undefined,
             controller.signal,
         )
@@ -98,7 +98,7 @@ export function Dashboard({
                 }
             });
         return () => controller.abort();
-    }, [agentId, detailId]);
+    }, [affiliateId, detailId]);
     function saved() {
         setForm(null);
         setPage(1);
@@ -166,7 +166,7 @@ export function Dashboard({
                 </Alert>
             ) : !data ? (
                 <Center py='xl'>
-                    <Loader aria-label='Loading agent accounting' />
+                    <Loader aria-label='Loading affiliate accounting' />
                 </Center>
             ) : (
                 <>
@@ -280,8 +280,8 @@ export function Dashboard({
             >
                 {form === 'withdrawal' && data && (
                     <WithdrawalForm
-                        key={`${userId}:${agentId}`}
-                        agentId={agentId}
+                        key={`${userId}:${affiliateId}`}
+                        affiliateId={affiliateId}
                         balances={data.statement.balances}
                         canRequest={!!data.profile?.verifiedAt}
                         onClose={() => {
@@ -293,7 +293,7 @@ export function Dashboard({
                 )}
                 {form === 'payout' && data && (
                     <PayoutForm
-                        agentId={agentId}
+                        affiliateId={affiliateId}
                         onClose={() => setForm(null)}
                         onSaved={saved}
                     />

@@ -36,6 +36,13 @@
       "when": 1795710084283,
       "tag": "0004_groovy_pepper_potts",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796744445911,
+      "tag": "0005_affiliate_domain",
+      "breakpoints": true
     }
   ]
 }

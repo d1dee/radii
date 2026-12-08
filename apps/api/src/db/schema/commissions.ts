@@ -5,7 +5,7 @@ import { adminUser } from './admin-auth-schema';
 const createdAt = () => timestamp('created_at', { withTimezone: true, mode: 'date' }).default(sql`clock_timestamp()`).notNull();
 
 // Accounting identity; portal login links are separately admin-authorized.
-export const commissionAgents = pgTable('commission_agent', {
+export const commissionAffiliates = pgTable('commission_affiliate', {
     id: uuid('id').defaultRandom().primaryKey(),
     tenantAdminId: text('tenant_admin_id').notNull().references(() => adminUser.id, { onDelete: 'restrict' }),
     name: text('name').notNull(),
@@ -13,14 +13,14 @@ export const commissionAgents = pgTable('commission_agent', {
     notes: text('notes'),
     status: text('status', { enum: ['active', 'archived'] }).default('active').notNull(),
     createdAt: createdAt(),
-}, t => [index('commission_agent_tenant_idx').on(t.tenantAdminId), check('commission_agent_status_check', sql`${t.status} in ('active','archived')`)]);
+}, t => [index('commission_affiliate_tenant_idx').on(t.tenantAdminId), check('commission_affiliate_status_check', sql`${t.status} in ('active','archived')`)]);
 
 // Append-only versions. Latest effective version for a scope wins, including
 // zero-rate versions. Scope IDs are snapshots, never infrastructure ownership.
 export const commissionAgreements = pgTable('commission_agreement', {
     id: uuid('id').defaultRandom().primaryKey(),
     tenantAdminId: text('tenant_admin_id').notNull().references(() => adminUser.id, { onDelete: 'restrict' }),
-    agentId: uuid('agent_id').notNull().references(() => commissionAgents.id, { onDelete: 'restrict' }),
+    affiliateId: uuid('affiliate_id').notNull().references(() => commissionAffiliates.id, { onDelete: 'restrict' }),
     actorAdminId: text('actor_admin_id').notNull(),
     scopeType: text('scope_type', { enum: ['nas', 'service_account'] }).notNull(),
     scopeId: uuid('scope_id').notNull(),
@@ -30,7 +30,7 @@ export const commissionAgreements = pgTable('commission_agreement', {
     createdAt: createdAt(),
 }, t => [
     unique('commission_agreement_scope_time_key').on(t.tenantAdminId, t.scopeType, t.scopeId, t.effectiveFrom),
-    index('commission_agreement_agent_idx').on(t.tenantAdminId, t.agentId, t.effectiveFrom),
+    index('commission_agreement_affiliate_idx').on(t.tenantAdminId, t.affiliateId, t.effectiveFrom),
     check('commission_agreement_rate_check', sql`${t.rateBps} between 0 and 10000`),
     check('commission_agreement_basis_check', sql`${t.basis} = 'confirmed_collection_gross'`),
     check('commission_agreement_scope_check', sql`${t.scopeType} in ('nas','service_account')`),
@@ -39,7 +39,7 @@ export const commissionAgreements = pgTable('commission_agreement', {
 export const commissionWithdrawals = pgTable('commission_withdrawal', {
     id: uuid('id').defaultRandom().primaryKey(),
     tenantAdminId: text('tenant_admin_id').notNull().references(() => adminUser.id, { onDelete: 'restrict' }),
-    agentId: uuid('agent_id').notNull().references(() => commissionAgents.id, { onDelete: 'restrict' }),
+    affiliateId: uuid('affiliate_id').notNull().references(() => commissionAffiliates.id, { onDelete: 'restrict' }),
     idempotencyKey: uuid('idempotency_key').notNull(),
     amount: numeric('amount', { precision: 20, scale: 2 }).notNull(),
     currency: text('currency').notNull(),
@@ -51,7 +51,7 @@ export const commissionWithdrawals = pgTable('commission_withdrawal', {
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, t => [unique('commission_withdrawal_idempotency_key').on(t.tenantAdminId, t.idempotencyKey),
-    index('commission_withdrawal_agent_idx').on(t.tenantAdminId, t.agentId, t.createdAt),
+    index('commission_withdrawal_affiliate_idx').on(t.tenantAdminId, t.affiliateId, t.createdAt),
     check('commission_withdrawal_amount_check', sql`${t.amount} > 0`),
     check('commission_withdrawal_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check('commission_withdrawal_status_check', sql`${t.status} in ('reserved','approved','rejected','paid')`),
@@ -64,8 +64,8 @@ export const commissionWithdrawalIntents = pgTable('commission_withdrawal_intent
     id: uuid('id').defaultRandom().primaryKey(),
     sequence: bigserial('sequence', { mode: 'bigint' }).notNull(),
     tenantAdminId: text('tenant_admin_id').notNull().references(() => adminUser.id, { onDelete: 'restrict' }),
-    agentId: uuid('agent_id').notNull().references(() => commissionAgents.id, { onDelete: 'restrict' }),
-    actorType: text('actor_type', { enum: ['ADMIN', 'AGENT'] }).notNull(),
+    affiliateId: uuid('affiliate_id').notNull().references(() => commissionAffiliates.id, { onDelete: 'restrict' }),
+    actorType: text('actor_type', { enum: ['ADMIN', 'AFFILIATE'] }).notNull(),
     actorUserId: text('actor_user_id').notNull(),
     amount: numeric('amount', { precision: 20, scale: 2 }).notNull(),
     currency: text('currency').notNull(),
@@ -75,11 +75,11 @@ export const commissionWithdrawalIntents = pgTable('commission_withdrawal_intent
     resolution: text('resolution', { enum: ['acknowledged', 'cancelled'] }),
     createdAt: createdAt(),
 }, t => [
-    index('commission_withdrawal_intent_scope_idx').on(t.tenantAdminId, t.agentId, t.actorType, t.actorUserId, t.sequence),
-    uniqueIndex('commission_withdrawal_intent_unresolved_key').on(t.tenantAdminId, t.agentId, t.actorType, t.actorUserId).where(sql`${t.resolution} is null`),
+    index('commission_withdrawal_intent_scope_idx').on(t.tenantAdminId, t.affiliateId, t.actorType, t.actorUserId, t.sequence),
+    uniqueIndex('commission_withdrawal_intent_unresolved_key').on(t.tenantAdminId, t.affiliateId, t.actorType, t.actorUserId).where(sql`${t.resolution} is null`),
     check('commission_withdrawal_intent_amount_check', sql`${t.amount} > 0`),
     check('commission_withdrawal_intent_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
-    check('commission_withdrawal_intent_actor_check', sql`${t.actorType} in ('ADMIN','AGENT') and (${t.actorType} <> 'ADMIN' or ${t.actorUserId} = ${t.tenantAdminId})`),
+    check('commission_withdrawal_intent_actor_check', sql`${t.actorType} in ('ADMIN','AFFILIATE') and (${t.actorType} <> 'ADMIN' or ${t.actorUserId} = ${t.tenantAdminId})`),
     check('commission_withdrawal_intent_resolution_check', sql`${t.resolution} is null or (${t.resolution} = 'acknowledged' and ${t.withdrawalId} is not null) or (${t.resolution} = 'cancelled' and ${t.withdrawalId} is null)`),
 ]);
 
@@ -88,14 +88,14 @@ export const commissionWithdrawalEvents = pgTable('commission_withdrawal_event',
     withdrawalId: uuid('withdrawal_id').notNull().references(() => commissionWithdrawals.id, { onDelete: 'restrict' }),
     status: text('status', { enum: ['reserved', 'approved', 'rejected', 'paid'] }).notNull(),
     actorAdminId: text('actor_admin_id'),
-    actorType: text('actor_type', { enum: ['ADMIN', 'AGENT'] }).default('ADMIN').notNull(),
-    actorAgentUserId: text('actor_agent_user_id'),
+    actorType: text('actor_type', { enum: ['ADMIN', 'AFFILIATE'] }).default('ADMIN').notNull(),
+    actorAffiliateUserId: text('actor_affiliate_user_id'),
     reason: text('reason'),
     reference: text('reference'),
     evidence: text('evidence'),
     createdAt: createdAt(),
 }, t => [unique('commission_withdrawal_event_status_key').on(t.withdrawalId, t.status),
-    check('commission_withdrawal_actor_check', sql`(${t.actorType} = 'ADMIN' and ${t.actorAdminId} is not null and ${t.actorAgentUserId} is null) or (${t.actorType} = 'AGENT' and ${t.actorAdminId} is null and ${t.actorAgentUserId} is not null)`)]);
+    check('commission_withdrawal_actor_check', sql`(${t.actorType} = 'ADMIN' and ${t.actorAdminId} is not null and ${t.actorAffiliateUserId} is null) or (${t.actorType} = 'AFFILIATE' and ${t.actorAdminId} is null and ${t.actorAffiliateUserId} is not null)`)]);
 
 // Each immutable row is a complete balanced two-account posting, not a mutable
 // balance. Equal debit/credit amount is structural, so partial journals cannot
@@ -103,7 +103,7 @@ export const commissionWithdrawalEvents = pgTable('commission_withdrawal_event',
 export const commissionJournal = pgTable('commission_journal', {
     id: uuid('id').defaultRandom().primaryKey(),
     tenantAdminId: text('tenant_admin_id').notNull().references(() => adminUser.id, { onDelete: 'restrict' }),
-    agentId: uuid('agent_id').notNull().references(() => commissionAgents.id, { onDelete: 'restrict' }),
+    affiliateId: uuid('affiliate_id').notNull().references(() => commissionAffiliates.id, { onDelete: 'restrict' }),
     currency: text('currency').notNull(),
     kind: text('kind', { enum: ['accrual', 'reserve', 'release', 'paid'] }).notNull(),
     amount: numeric('amount', { precision: 20, scale: 2 }).notNull(),
@@ -113,7 +113,7 @@ export const commissionJournal = pgTable('commission_journal', {
     withdrawalId: uuid('withdrawal_id').references(() => commissionWithdrawals.id, { onDelete: 'restrict' }),
     snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull(),
     createdAt: createdAt(),
-}, t => [index('commission_journal_agent_idx').on(t.tenantAdminId, t.agentId, t.createdAt),
+}, t => [index('commission_journal_affiliate_idx').on(t.tenantAdminId, t.affiliateId, t.createdAt),
     unique('commission_journal_withdrawal_kind_key').on(t.withdrawalId, t.kind),
     check('commission_journal_amount_check', sql`${t.amount} >= 0`),
     check('commission_journal_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),

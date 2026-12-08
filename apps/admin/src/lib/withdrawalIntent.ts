@@ -1,4 +1,4 @@
-import type { AgentWithdrawal, WithdrawalIntent } from './accountingApi';
+import type { AffiliateWithdrawal, WithdrawalIntent } from './accountingApi';
 import { decimalUnits } from './accountingMoney';
 
 export function matchesWithdrawalValues(
@@ -12,12 +12,12 @@ export function matchesWithdrawalValues(
 }
 
 export function matchesWithdrawalReceipt(
-    agentId: string,
+    affiliateId: string,
     intent: WithdrawalIntent,
-    receipt: AgentWithdrawal,
+    receipt: AffiliateWithdrawal,
 ) {
     return typeof receipt.id === 'string' && receipt.id.length > 0 &&
-        receipt.agentId === agentId && receipt.idempotencyKey === intent.id &&
+        receipt.affiliateId === affiliateId && receipt.idempotencyKey === intent.id &&
         (!intent.withdrawalId || receipt.id === intent.withdrawalId) &&
         matchesWithdrawalValues(intent, receipt);
 }
