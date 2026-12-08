@@ -281,6 +281,14 @@ function Memberships({
             });
         return () => controller.abort();
     }, [revision, onReady]);
+    useEffect(() => {
+        if (checking || loggingOut || (!error && memberships?.length !== 0))
+            return;
+        const timeout = window.setTimeout(() => {
+            setRevision((value) => value + 1);
+        }, 10000);
+        return () => window.clearTimeout(timeout);
+    }, [checking, loggingOut, error, memberships]);
     if (error || memberships?.length === 0) {
         const accessRestricted =
             !error || error.status === 403 || error.status === 404;
@@ -335,7 +343,7 @@ function Memberships({
                                 : 'Your account information has not been loaded. Check your connection and try again.'}
                         </Text>
                     </div>
-                    <Group gap='sm' className='portal-access-actions'>
+                    <Group gap='sm' grow wrap='nowrap' w='100%'>
                         <Button
                             size='md'
                             loading={checking}
@@ -345,12 +353,12 @@ function Memberships({
                             {checking
                                 ? 'Checking access...'
                                 : accessRestricted
-                                  ? 'Check authorization status'
+                                  ? 'Check status'
                                   : 'Try again'}
                         </Button>
                         <Button
                             size='md'
-                            variant='subtle'
+                            variant='outline'
                             color='gray'
                             onClick={onLogout}
                             loading={loggingOut}
@@ -360,8 +368,9 @@ function Memberships({
                     </Group>
                     {accessRestricted && (
                         <Text size='sm' c='dimmed'>
-                            Once your admin authorizes access, check your status
-                            to continue.
+                            Once your admin authorizes access, your dashboard
+                            will open. Authorization is checked automatically
+                            every 10 seconds.
                         </Text>
                     )}
                 </Stack>

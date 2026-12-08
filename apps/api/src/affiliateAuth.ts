@@ -12,7 +12,7 @@ export const affiliateAuth = betterAuth({
     trustedOrigins: env.affiliateFrontendUrls,
     database: drizzleAdapter(db, { provider: 'pg', schema: { user: affiliateUser, session: affiliateSession, account: affiliateAccount, verification: affiliateVerification } }),
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128, requireEmailVerification: true, revokeSessionsOnPasswordReset: true },
-    emailVerification: { sendOnSignUp: true, sendOnSignIn: true, autoSignInAfterVerification: false },
+    emailVerification: { sendOnSignUp: true, sendOnSignIn: true, autoSignInAfterVerification: true },
     session: { expiresIn: 86400, freshAge: 300, cookieCache: { enabled: false } },
     plugins: [emailOTP({ disableSignUp: true, overrideDefaultEmailVerification: true, sendVerificationOnSignUp: true,
         otpLength: 6, expiresIn: 300, allowedAttempts: 5, storeOTP: 'hashed',

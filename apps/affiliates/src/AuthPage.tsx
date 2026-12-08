@@ -3,8 +3,10 @@ import {
     Anchor,
     Button,
     Group,
+    Input,
     Paper,
     PasswordInput,
+    PinInput,
     Stack,
     Text,
     TextInput,
@@ -50,12 +52,21 @@ export function AuthPage({
             return;
         }
         if (
+            action === 'submit' &&
+            (mode === 'verify-email' || mode === 'reset-password') &&
+            !/^[0-9]{6}$/.test(otp)
+        ) {
+            setError('Enter the six-digit code sent to your email.');
+            return;
+        }
+        if (
             (mode === 'register' || mode === 'reset-password') &&
             password !== confirmPassword
         ) {
             setError('Passwords do not match.');
             return;
         }
+        if (action === 'resend') setOtp('');
         setBusy(true);
         try {
             const address = email.trim();
@@ -123,13 +134,7 @@ export function AuthPage({
                     'Password updated. Sign in using your new password.',
                 );
             } else {
-                setOtp('');
-                setMessage(
-                    'Email verified. Sign in to check your account access.',
-                );
-                await authClient.getSession({
-                    query: { disableCookieCache: true },
-                });
+                window.location.replace('/');
             }
         } catch {
             setError(
@@ -200,20 +205,23 @@ export function AuthPage({
                         />
                         {(mode === 'verify-email' ||
                             mode === 'reset-password') && (
-                            <TextInput
+                            <Input.Wrapper
                                 pb='xs'
                                 label='Email code'
-                                autoComplete='one-time-code'
-                                inputMode='numeric'
-                                pattern='[0-9]{6}'
-                                minLength={6}
-                                maxLength={6}
-                                required
-                                value={otp}
-                                onChange={(event) =>
-                                    setOtp(event.currentTarget.value)
-                                }
-                            />
+                                labelElement='div'
+                                withAsterisk
+                            >
+                                <PinInput
+                                    aria-label='Email code'
+                                    length={6}
+                                    type='number'
+                                    inputMode='numeric'
+                                    oneTimeCode
+                                    value={otp}
+                                    onChange={setOtp}
+                                    disabled={busy}
+                                />
+                            </Input.Wrapper>
                         )}
                         {(mode === 'login' ||
                             mode === 'register' ||

@@ -96,7 +96,7 @@ export function PortalLayout({
             >
                 Skip to content
             </a>
-            {!standalone && <header className='portal-topbar'>
+            <header className='portal-topbar'>
                 <Group gap='xl' wrap='nowrap' className='portal-topbar-left'>
                     <Text component='a' href='/' className='portal-brand'>
                         <span className='portal-brand-mark' aria-hidden>
@@ -145,7 +145,7 @@ export function PortalLayout({
                             aria-controls='portal-navigation'
                         />
                     )}
-                    {user && (
+                    {user && !standalone && (
                         <Menu
                             shadow='md'
                             width={250}
@@ -195,7 +195,7 @@ export function PortalLayout({
                         </Menu>
                     )}
                 </Group>
-            </header>}
+            </header>
             <main
                 id='portal-content'
                 tabIndex={-1}
