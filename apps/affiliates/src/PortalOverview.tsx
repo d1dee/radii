@@ -11,19 +11,25 @@ import {
     Tooltip,
 } from '@mantine/core';
 import { useState } from 'react';
-import { MdArrowOutward, MdExpandLess, MdExpandMore, MdReceiptLong, MdSouthWest } from 'react-icons/md';
+import {
+    MdArrowOutward,
+    MdExpandLess,
+    MdExpandMore,
+    MdReceiptLong,
+    MdSouthWest,
+} from 'react-icons/md';
 import {
     BalanceSummary,
     dateTime,
     statusColor,
     type WithdrawalRow,
 } from './AccountingViews';
-import type { NotificationRow } from './PortalInsights';
 import type { Balance, Page, PayoutProfile } from './api';
 import { maskedBankAccount, maskedPhone } from './lib/maskedPhone';
 import { cents, money } from './money';
-import { WithdrawalAuditContent, type AuditEvent } from './WithdrawalAudit';
+import type { NotificationRow } from './PortalInsights';
 import { RecordFields } from './RecordDetails';
+import { WithdrawalAuditContent, type AuditEvent } from './WithdrawalAudit';
 
 export type EarningsChartData = {
     month: string;
@@ -157,7 +163,10 @@ export function PortalOverview({
     notifications: Page<NotificationRow> | null;
     onPayout: () => void;
     onWithdrawal: (id: string | null) => void;
-    withdrawalDetail: { withdrawal: WithdrawalRow; events: AuditEvent[] } | null;
+    withdrawalDetail: {
+        withdrawal: WithdrawalRow;
+        events: AuditEvent[];
+    } | null;
 }) {
     const [expanded, setExpanded] = useState<string | null>(null);
     function toggle(key: string, withdrawalId: string | null) {
@@ -169,7 +178,9 @@ export function PortalOverview({
         return withdrawalDetail?.withdrawal.id === id ? (
             <WithdrawalAuditContent {...withdrawalDetail} compact />
         ) : (
-            <Text size='sm' role='status'>Loading withdrawal audit...</Text>
+            <Text size='sm' role='status'>
+                Loading withdrawal audit...
+            </Text>
         );
     }
     const currencies = [
@@ -266,7 +277,9 @@ export function PortalOverview({
                                 <Text size='sm' c='dimmed'>
                                     {profile.method === 'mpesa'
                                         ? maskedPhone(profile.destination)
-                                        : maskedBankAccount(profile.destination)}
+                                        : maskedBankAccount(
+                                              profile.destination,
+                                          )}
                                 </Text>
                             </>
                         ) : (
@@ -278,7 +291,7 @@ export function PortalOverview({
                         )}
                         <Button
                             mt='lg'
-                            variant='default'
+                            variant='primary'
                             fullWidth
                             onClick={onPayout}
                         >
@@ -316,46 +329,68 @@ export function PortalOverview({
                     )}
                     {withdrawals?.items.map((row) => (
                         <div key={row.id}>
-                        <div className='overview-list-row statement-row' onClick={() => toggle(`withdrawal-${row.id}`, row.id)}>
-                            <span className='overview-row-icon' aria-hidden>
-                                <MdSouthWest size={20} />
-                            </span>
-                            <Stack gap={2} className='overview-row-copy'>
-                                <Text size='sm' fw={600} className='money'>
-                                    {money(row.amount, row.currency)}
-                                </Text>
-                                <Text size='xs' c='dimmed'>
-                                    {dateTime(row.createdAt)}
-                                </Text>
-                            </Stack>
-                            <Badge
-                                color={statusColor(row.status)}
-                                variant='light'
+                            <div
+                                className='overview-list-row statement-row'
+                                onClick={() =>
+                                    toggle(`withdrawal-${row.id}`, row.id)
+                                }
                             >
-                                {row.status}
-                            </Badge>
-                            <Button
-                                variant='subtle'
-                                size='xs'
-                                onClick={(event) => {
-                                    event.stopPropagation();
-                                    toggle(`withdrawal-${row.id}`, row.id);
-                                }}
-                                aria-label={`${expanded === `withdrawal-${row.id}` ? 'Hide' : 'View'} withdrawal ${row.id}`}
-                                aria-expanded={expanded === `withdrawal-${row.id}`}
-                                aria-controls={`overview-withdrawal-${row.id}`}
-                                rightSection={expanded === `withdrawal-${row.id}` ? <MdExpandLess /> : <MdExpandMore />}
-                            >
-                                {expanded === `withdrawal-${row.id}` ? 'Hide details' : 'View details'}
-                            </Button>
-                        </div>
-                        <Collapse expanded={expanded === `withdrawal-${row.id}`}>
-                            {expanded === `withdrawal-${row.id}` && (
-                                <Stack id={`overview-withdrawal-${row.id}`} role='region' aria-label={`Withdrawal details ${row.id}`} p='md'>
-                                    {audit(row.id)}
+                                <span className='overview-row-icon' aria-hidden>
+                                    <MdSouthWest size={20} />
+                                </span>
+                                <Stack gap={2} className='overview-row-copy'>
+                                    <Text size='sm' fw={600} className='money'>
+                                        {money(row.amount, row.currency)}
+                                    </Text>
+                                    <Text size='xs' c='dimmed'>
+                                        {dateTime(row.createdAt)}
+                                    </Text>
                                 </Stack>
-                            )}
-                        </Collapse>
+                                <Badge
+                                    color={statusColor(row.status)}
+                                    variant='light'
+                                >
+                                    {row.status}
+                                </Badge>
+                                <Button
+                                    variant='subtle'
+                                    size='xs'
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        toggle(`withdrawal-${row.id}`, row.id);
+                                    }}
+                                    aria-label={`${expanded === `withdrawal-${row.id}` ? 'Hide' : 'View'} withdrawal ${row.id}`}
+                                    aria-expanded={
+                                        expanded === `withdrawal-${row.id}`
+                                    }
+                                    aria-controls={`overview-withdrawal-${row.id}`}
+                                    rightSection={
+                                        expanded === `withdrawal-${row.id}` ? (
+                                            <MdExpandLess />
+                                        ) : (
+                                            <MdExpandMore />
+                                        )
+                                    }
+                                >
+                                    {expanded === `withdrawal-${row.id}`
+                                        ? 'Hide details'
+                                        : 'View details'}
+                                </Button>
+                            </div>
+                            <Collapse
+                                expanded={expanded === `withdrawal-${row.id}`}
+                            >
+                                {expanded === `withdrawal-${row.id}` && (
+                                    <Stack
+                                        id={`overview-withdrawal-${row.id}`}
+                                        role='region'
+                                        aria-label={`Withdrawal details ${row.id}`}
+                                        p='md'
+                                    >
+                                        {audit(row.id)}
+                                    </Stack>
+                                )}
+                            </Collapse>
                         </div>
                     ))}
                     <Text size='xs' c='dimmed' mt='md'>
@@ -389,30 +424,57 @@ export function PortalOverview({
                                 <Text size='xs' c='dimmed'>
                                     {dateTime(row.createdAt)}
                                 </Text>
-                                    <Button
-                                        size='xs'
-                                        variant='subtle'
-                                        onClick={() =>
-                                            toggle(`update-${row.id}`, row.withdrawalId)
-                                        }
-                                        aria-label={`${expanded === `update-${row.id}` ? 'Hide' : 'View'} update ${row.id}`}
-                                        aria-expanded={expanded === `update-${row.id}`}
-                                        aria-controls={`overview-update-${row.id}`}
-                                        rightSection={expanded === `update-${row.id}` ? <MdExpandLess /> : <MdExpandMore />}
-                                    >
-                                        {expanded === `update-${row.id}` ? 'Hide details' : 'View details'}
-                                    </Button>
+                                <Button
+                                    size='xs'
+                                    variant='subtle'
+                                    onClick={() =>
+                                        toggle(
+                                            `update-${row.id}`,
+                                            row.withdrawalId,
+                                        )
+                                    }
+                                    aria-label={`${expanded === `update-${row.id}` ? 'Hide' : 'View'} update ${row.id}`}
+                                    aria-expanded={
+                                        expanded === `update-${row.id}`
+                                    }
+                                    aria-controls={`overview-update-${row.id}`}
+                                    rightSection={
+                                        expanded === `update-${row.id}` ? (
+                                            <MdExpandLess />
+                                        ) : (
+                                            <MdExpandMore />
+                                        )
+                                    }
+                                >
+                                    {expanded === `update-${row.id}`
+                                        ? 'Hide details'
+                                        : 'View details'}
+                                </Button>
                             </Group>
-                            <Collapse expanded={expanded === `update-${row.id}`}>
+                            <Collapse
+                                expanded={expanded === `update-${row.id}`}
+                            >
                                 {expanded === `update-${row.id}` && (
-                                    <Stack id={`overview-update-${row.id}`} role='region' aria-label={`Update details ${row.id}`} p='md'>
-                                        <RecordFields columns={2} fields={[
-                                            ['Reference', row.id],
-                                            ['Date', dateTime(row.createdAt)],
-                                            ['Update', row.title],
-                                            ['Message', row.message],
-                                        ]} />
-                                        {row.withdrawalId && audit(row.withdrawalId)}
+                                    <Stack
+                                        id={`overview-update-${row.id}`}
+                                        role='region'
+                                        aria-label={`Update details ${row.id}`}
+                                        p='md'
+                                    >
+                                        <RecordFields
+                                            columns={2}
+                                            fields={[
+                                                ['Reference', row.id],
+                                                [
+                                                    'Date',
+                                                    dateTime(row.createdAt),
+                                                ],
+                                                ['Update', row.title],
+                                                ['Message', row.message],
+                                            ]}
+                                        />
+                                        {row.withdrawalId &&
+                                            audit(row.withdrawalId)}
                                     </Stack>
                                 )}
                             </Collapse>

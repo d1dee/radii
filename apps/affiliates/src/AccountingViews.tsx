@@ -144,7 +144,9 @@ export function AccountActivityView({
                         <Table.Td>{dateTime(event.createdAt)}</Table.Td>
                         <Table.Td>{event.action.replaceAll('_', ' ')}</Table.Td>
                         <Table.Td>
-                            {event.actorType === 'ADMIN' ? 'Operator' : 'Affiliate'}
+                            {event.actorType === 'ADMIN'
+                                ? 'Operator'
+                                : 'Affiliate'}
                         </Table.Td>
                     </ExpandableTableRow>
                 ))}
@@ -181,7 +183,7 @@ export function PayoutProfileView({
                         Use an M-Pesa number or bank account in your name. Your
                         operator will verify it before withdrawals.
                     </Text>
-                    <Button mt='xs' onClick={onUpdate}>
+                    <Button mt='xs' onClick={onUpdate} variant='outline'>
                         Set payout destination
                     </Button>
                 </Stack>
