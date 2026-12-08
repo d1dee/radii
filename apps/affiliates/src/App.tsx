@@ -13,15 +13,15 @@ import {
 } from '@mantine/core';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { MdLockOutline, MdRefresh, MdWifiOff } from 'react-icons/md';
+import { PortalError, request, type Membership } from './api';
 import { authClient } from './auth';
 import { AuthPage } from './AuthPage';
-import { PortalError, request, type Membership } from './api';
+import { PageLayout } from './components/PageLayout';
 import {
     accountViews,
     PortalLayout,
     type AccountView,
 } from './components/PortalLayout';
-import { PageLayout } from './components/PageLayout';
 const AccountSecurity = lazy(() =>
     import('./AccountSecurity').then((module) => ({
         default: module.AccountSecurity,
@@ -35,7 +35,9 @@ export default function App() {
     const {
         data: session,
         isPending,
+        isRefetching,
         error: sessionError,
+        refetch: refetchSession,
     } = authClient.useSession();
     const [logoutError, setLogoutError] = useState('');
     const [loggingOut, setLoggingOut] = useState(false);
@@ -68,13 +70,20 @@ export default function App() {
         | 'register'
         | 'verify-email'
         | 'forgot-password'
-         | 'reset-password'
-         | undefined;
+        | 'reset-password'
+        | undefined;
     useEffect(() => {
         if (!isPending && !session && !sessionError && !authMode) {
             window.location.replace('/login');
         }
     }, [isPending, session, sessionError, authMode]);
+    useEffect(() => {
+        if (!sessionError || isPending || isRefetching || authMode) return;
+        const timeout = window.setTimeout(() => {
+            void refetchSession();
+        }, 5000);
+        return () => window.clearTimeout(timeout);
+    }, [sessionError, isPending, isRefetching, authMode, refetchSession]);
     async function logout() {
         setLoggingOut(true);
         setLogoutError('');
@@ -133,17 +142,62 @@ export default function App() {
                     }
                 />
             ) : sessionError ? (
-                <Alert color='red' role='alert'>
-                    Cannot check your session. No account information has been
-                    loaded.
-                    <Button
-                        variant='subtle'
-                        onClick={() => window.location.reload()}
+                <section
+                    className='portal-access-stage'
+                    aria-labelledby='session-error-title'
+                >
+                    <Stack
+                        className='portal-access-panel'
+                        gap='xl'
+                        align='flex-start'
                     >
-                        Retry
-                    </Button>
-                    <Anchor href='/login'>Sign in</Anchor>
-                </Alert>
+                        <ThemeIcon
+                            size={64}
+                            radius='xl'
+                            color='red'
+                            variant='light'
+                        >
+                            <MdWifiOff size={30} aria-hidden />
+                        </ThemeIcon>
+                        <Stack gap='sm' role='alert'>
+                            <Title
+                                order={1}
+                                id='session-error-title'
+                                className='portal-access-title'
+                                c='red'
+                            >
+                                Unable to check your session
+                            </Title>
+                            <Text c='dimmed' size='lg'>
+                                Your account information has not been loaded. We
+                                will automatically retry in a few seconds. Check
+                                your connection, or sign in to continue.
+                            </Text>
+                        </Stack>
+                        <Group gap='sm' grow wrap='nowrap' w='100%'>
+                            <Button
+                                size='md'
+                                color='red'
+                                leftSection={
+                                    <MdRefresh size={18} aria-hidden />
+                                }
+                                loading={isRefetching}
+                                onClick={() => void refetchSession()}
+                            >
+                                {isRefetching ? 'Retrying...' : 'Retry'}
+                            </Button>
+                            <Button
+                                component='a'
+                                href='/login'
+                                size='md'
+                                variant='outline'
+                                color='gray'
+                            >
+                                Sign in
+                            </Button>
+                        </Group>
+                    </Stack>
+                </section>
             ) : !session ? (
                 <Loader aria-label='Redirecting to sign in' />
             ) : !session.user.emailVerified ? (
@@ -235,7 +289,11 @@ function Memberships({
                 className='portal-access-stage'
                 aria-labelledby='access-title'
             >
-                <Stack className='portal-access-panel' gap='xl' align='flex-start'>
+                <Stack
+                    className='portal-access-panel'
+                    gap='xl'
+                    align='flex-start'
+                >
                     <ThemeIcon
                         size={64}
                         radius='xl'
@@ -326,7 +384,9 @@ function Memberships({
                 </Suspense>
             </PageLayout>
         );
-    const membership = memberships.find((item) => item.affiliateId === selected);
+    const membership = memberships.find(
+        (item) => item.affiliateId === selected,
+    );
     return (
         <Stack gap='md' className='portal-memberships'>
             {memberships.length > 1 && (
