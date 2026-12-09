@@ -45,6 +45,82 @@
     overflow-wrap: anywhere;
 }
 
+.statementTable {
+    table-layout: fixed;
+}
+
+.statementTable th,
+.statementTable td,
+.statementTable td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.statementTable th:first-child {
+    width: 42%;
+}
+
+.statementTable th:last-child {
+    width: 30%;
+    text-align: right;
+}
+
+.statementDetails,
+.statementDetails:hover {
+    background: transparent;
+}
+
+.statementDetails > td:first-child {
+    padding: 0;
+}
+
+.statementDetailBody {
+    min-width: 0;
+    margin: var(--mantine-spacing-md);
+}
+
+.statementSection {
+    min-width: 0;
+}
+
+.statementFieldValue {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.statementAmount {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 36em) {
+    .statementDetailBody {
+        margin: var(--mantine-spacing-xs);
+    }
+}
+
+.approvalDestination {
+    font-size: clamp(1.25rem, 4vw, 1.75rem);
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.approvalConfirmation {
+    padding: var(--mantine-spacing-md);
+    border: 1px solid var(--mantine-color-default-border);
+    border-radius: var(--mantine-radius-md);
+    background: var(--mantine-color-default-hover);
+}
+
+@media (max-width: 36em) {
+    .approvalActions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+}
+
 @media (max-width: 48em) {
     .table th,
     .table td {

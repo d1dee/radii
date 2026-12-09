@@ -61,8 +61,8 @@ export function EarningsChart({
         `${amount / 100n}.${String(amount % 100n).padStart(2, '0')}`;
     const monthLabel = new Date(
         Date.UTC(year, month - 1, 1),
-    ).toLocaleDateString(undefined, {
-        month: 'long',
+    ).toLocaleDateString('en-GB', {
+        month: 'short',
         year: 'numeric',
         timeZone: 'UTC',
     });
@@ -99,7 +99,15 @@ export function EarningsChart({
                 </div>
                 <div className='chart-bars'>
                     {daily.map((amount, index) => {
-                        const label = `${monthLabel}, day ${index + 1}: ${currency ? money(decimal(amount), currency) : 'No earnings'}`;
+                        const date = new Date(
+                            Date.UTC(year, month - 1, index + 1),
+                        ).toLocaleDateString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            timeZone: 'UTC',
+                        });
+                        const label = `${date}: ${currency ? money(decimal(amount), currency) : 'No earnings'}`;
                         return (
                             <Tooltip
                                 key={index}
@@ -155,12 +163,14 @@ export function PortalOverview({
     onPayout,
     onWithdrawal,
     withdrawalDetail,
+    readOnly,
 }: {
     balances: Balance[];
     chart: EarningsChartData | null;
     profile: PayoutProfile | null;
     withdrawals: Page<WithdrawalRow> | null;
     notifications: Page<NotificationRow> | null;
+    readOnly: boolean;
     onPayout: () => void;
     onWithdrawal: (id: string | null) => void;
     withdrawalDetail: {
@@ -211,6 +221,7 @@ export function PortalOverview({
                 </Group>
             )}
             <BalanceSummary
+                payoutUnverified={!profile?.verifiedAt}
                 balances={balances.filter(
                     (balance) => balance.currency === currency,
                 )}
@@ -294,9 +305,10 @@ export function PortalOverview({
                             variant='primary'
                             fullWidth
                             onClick={onPayout}
+                            disabled={readOnly}
                         >
                             {profile
-                                ? 'Manage destination'
+                                ? 'Change payout destination'
                                 : 'Set payout destination'}
                         </Button>
                     </Paper>

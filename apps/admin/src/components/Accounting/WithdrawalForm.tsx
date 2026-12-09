@@ -1,16 +1,30 @@
 import {
     Alert,
+    Badge,
+    Box,
     Button,
+    Card,
     Checkbox,
+    Divider,
     Group,
     Modal,
     Select,
+    SimpleGrid,
     Stack,
     Text,
     Textarea,
     TextInput,
+    ThemeIcon,
 } from '@mantine/core';
 import { useEffect, useState } from 'react';
+import {
+    MdAccountBalanceWallet,
+    MdBlock,
+    MdReceiptLong,
+    MdTaskAlt,
+} from 'react-icons/md';
+import { formatDateTime } from '@/lib/format';
+import classes from './Accounting.module.css';
 import {
     acknowledgeWithdrawalIntent,
     cancelWithdrawalIntent,
@@ -44,7 +58,9 @@ export function WithdrawalForm({
     onSaved: () => void;
 }) {
     const [intent, setIntent] = useState<WithdrawalIntent | null>(null);
-    const [previousIntentId, setPreviousIntentId] = useState<string | null>(null);
+    const [previousIntentId, setPreviousIntentId] = useState<string | null>(
+        null,
+    );
     const [currency, setCurrency] = useState<string | null>(
         withdrawal?.currency ?? balances[0]?.currency ?? null,
     );
@@ -99,6 +115,69 @@ export function WithdrawalForm({
         reject: 'Reject withdrawal',
         paid: 'Record external payout',
     }[action];
+    const presentation = {
+        request: {
+            icon: MdAccountBalanceWallet,
+            subtitle: 'Reserve earned funds for manual withdrawal',
+            color: 'blue',
+            details: [
+                [
+                    'Funds are reserved',
+                    'Submitting a request immediately moves the amount from available to reserved balance.',
+                ],
+                [
+                    'No money is sent',
+                    'Approval and external payment are separate steps. This form does not transfer funds.',
+                ],
+            ],
+        },
+        approve: {
+            icon: MdTaskAlt,
+            subtitle: 'Review and authorize manual processing',
+            color: 'blue',
+            details: [
+                [
+                    'No money is sent',
+                    'Approval authorizes manual processing. Payment and recording the payout are separate steps.',
+                ],
+                [
+                    'Funds stay reserved',
+                    'This amount remains unavailable for another withdrawal until payout or rejection.',
+                ],
+            ],
+        },
+        reject: {
+            icon: MdBlock,
+            subtitle: 'Release reserved funds and record the reason',
+            color: 'red',
+            details: [
+                [
+                    'Funds return to available',
+                    'Rejection releases the reserved amount back to the affiliate available balance.',
+                ],
+                [
+                    'The reason is retained',
+                    'Your rejection reason becomes part of the permanent withdrawal audit history.',
+                ],
+            ],
+        },
+        paid: {
+            icon: MdReceiptLong,
+            subtitle: 'Document a payment already completed outside Radii',
+            color: 'orange',
+            details: [
+                [
+                    'Payment must be complete',
+                    'Record only money already paid to the recipient outside Radii. This action does not transfer funds.',
+                ],
+                [
+                    'Cannot be undone here',
+                    'The payout reference and evidence become part of the permanent financial record. Verify them before saving.',
+                ],
+            ],
+        },
+    }[action];
+    const ActionIcon = presentation.icon;
     const balance = balances.find((item) => item.currency === currency);
     async function submit(event: React.FormEvent) {
         event.preventDefault();
@@ -135,18 +214,25 @@ export function WithdrawalForm({
                         note: note.trim() || undefined,
                         previousIntentId,
                     };
-                    const prepared = await createWithdrawalIntent(affiliateId, values);
+                    const prepared = await createWithdrawalIntent(
+                        affiliateId,
+                        values,
+                    );
                     if (!prepared.success || !prepared.data?.intent) {
                         setRecoveryReady(false);
                         setConfirmed(false);
-                        setError(`${prepared.success ? 'The server returned no intent result.' : prepared.message} Recover the latest server-backed request and review its details before confirming again.`);
+                        setError(
+                            `${prepared.success ? 'The server returned no intent result.' : prepared.message} Recover the latest server-backed request and review its details before confirming again.`,
+                        );
                         return;
                     }
                     current = prepared.data.intent;
                     setIntent(current);
                     if (!matchesWithdrawalValues(current, values)) {
                         restoreIntent(current);
-                        setError('An existing request has different details. Review the restored amount, currency, and note, then confirm again. No new reservation was submitted.');
+                        setError(
+                            'An existing request has different details. Review the restored amount, currency, and note, then confirm again. No new reservation was submitted.',
+                        );
                         return;
                     }
                 }
@@ -154,19 +240,28 @@ export function WithdrawalForm({
                     intentId: current.id,
                 });
                 if (!result.success || !result.data) {
-                    setError(`${result.success ? 'The server returned no withdrawal receipt.' : result.message} Retry this same server-backed request to recover its result.`);
+                    setError(
+                        `${result.success ? 'The server returned no withdrawal receipt.' : result.message} Retry this same server-backed request to recover its result.`,
+                    );
                     return;
                 }
-                if (!matchesWithdrawalReceipt(affiliateId, current, result.data)) {
-                    setError('The receipt does not match this request. The server-backed identity has been retained. Refresh and retry to recover the matching receipt.');
+                if (
+                    !matchesWithdrawalReceipt(affiliateId, current, result.data)
+                ) {
+                    setError(
+                        'The receipt does not match this request. The server-backed identity has been retained. Refresh and retry to recover the matching receipt.',
+                    );
                     return;
                 }
                 setIntent({ ...current, withdrawalId: result.data.id });
                 const acknowledged = await acknowledgeWithdrawalIntent(
-                    affiliateId, current.id,
+                    affiliateId,
+                    current.id,
                 );
                 if (!acknowledged.success) {
-                    setError(`${acknowledged.message} The withdrawal receipt was confirmed, but acknowledgement is incomplete. Retry to safely recover and acknowledge the same request.`);
+                    setError(
+                        `${acknowledged.message} The withdrawal receipt was confirmed, but acknowledgement is incomplete. Retry to safely recover and acknowledge the same request.`,
+                    );
                     return;
                 }
             } else {
@@ -185,7 +280,9 @@ export function WithdrawalForm({
                           : {},
                 );
                 if (!result.success || !result.data) {
-                    setError(`${result.success ? 'The server returned no withdrawal result.' : result.message} Refresh the account before starting a separate action.`);
+                    setError(
+                        `${result.success ? 'The server returned no withdrawal result.' : result.message} Refresh the account before starting a separate action.`,
+                    );
                     return;
                 }
             }
@@ -195,7 +292,9 @@ export function WithdrawalForm({
                 setRecoveryReady(false);
                 setConfirmed(false);
             }
-            setError('The action could not be confirmed. Reopen this form to recover the server-backed request before starting a separate withdrawal.');
+            setError(
+                'The action could not be confirmed. Reopen this form to recover the server-backed request before starting a separate withdrawal.',
+            );
         } finally {
             setBusy(false);
         }
@@ -206,7 +305,9 @@ export function WithdrawalForm({
         try {
             const result = await cancelWithdrawalIntent(affiliateId, intent.id);
             if (!result.success) {
-                setError(`${result.message} The request is retained; recover it before continuing.`);
+                setError(
+                    `${result.message} The request is retained; recover it before continuing.`,
+                );
                 setRecoveryReady(false);
                 return;
             }
@@ -218,7 +319,9 @@ export function WithdrawalForm({
             setRecoveryReady(false);
             setRecoveryRevision((value) => value + 1);
         } catch {
-            setError('Cancellation could not be confirmed. Recover the server-backed request before continuing.');
+            setError(
+                'Cancellation could not be confirmed. Recover the server-backed request before continuing.',
+            );
             setRecoveryReady(false);
         } finally {
             setBusy(false);
@@ -228,7 +331,25 @@ export function WithdrawalForm({
         <Modal
             opened
             onClose={() => !busy && onClose()}
-            title={title}
+            title={
+                <Group gap='sm' wrap='nowrap'>
+                    <ThemeIcon
+                        size={38}
+                        radius='md'
+                        variant='light'
+                        color={presentation.color}
+                    >
+                        <ActionIcon size={22} aria-hidden />
+                    </ThemeIcon>
+                    <Stack gap={2}>
+                        <Text fw={600}>{title}</Text>
+                        <Text size='xs' c='dimmed'>
+                            {presentation.subtitle}
+                        </Text>
+                    </Stack>
+                </Group>
+            }
+            size='lg'
             closeOnClickOutside={!busy}
             closeOnEscape={!busy}
         >
@@ -243,7 +364,9 @@ export function WithdrawalForm({
                         <Button
                             variant='light'
                             loading={recovering}
-                            onClick={() => setRecoveryRevision((value) => value + 1)}
+                            onClick={() =>
+                                setRecoveryRevision((value) => value + 1)
+                            }
                         >
                             Recover withdrawal request
                         </Button>
@@ -255,118 +378,264 @@ export function WithdrawalForm({
                             request without reserving twice.
                         </Alert>
                     )}
-                    <Alert color={action === 'paid' ? 'orange' : 'blue'}>
-                        {action === 'paid'
-                            ? 'Record only money already paid outside Radii. This action does not transfer money and cannot be undone here.'
-                            : action === 'request'
-                              ? 'Reserves earned funds immediately. Approval and external payout are separate steps.'
-                              : action === 'reject'
-                                ? 'Releases reserved funds back to the available balance. The reason is retained in the audit history.'
-                                : 'Approval authorizes manual processing but does not send money. Funds remain reserved until payout or rejection.'}
-                    </Alert>
                     {withdrawal && (
-                        <Text fw={600}>
-                            {accountingMoney(
-                                withdrawal.amount,
-                                withdrawal.currency,
-                            )}{' '}
-                            <Text span c='dimmed' size='sm'>
-                                ({withdrawal.status})
-                            </Text>
-                        </Text>
-                    )}
-                    {action === 'request' && (
                         <>
-                            <Select
-                                pb='xs'
-                                label='Currency'
-                                required
-                                data={Array.from(new Set([
-                                    ...balances.map((item) => item.currency),
-                                    ...(intent ? [intent.currency] : []),
-                                ]))}
-                                value={currency}
-                                onChange={setCurrency}
-                                disabled={
-                                    busy || recovering || !recoveryReady || !!intent
-                                }
-                            />
-                            <TextInput
-                                pb='xs'
-                                label='Withdrawal amount'
-                                required
-                                inputMode='decimal'
-                                description={
-                                    balance
-                                        ? `Available: ${accountingMoney(balance.available, balance.currency)}`
-                                        : 'No earned balance is available.'
-                                }
-                                descriptionProps={{ mb: 'xs' }}
-                                value={amount}
-                                onChange={(event) =>
-                                    setAmount(event.currentTarget.value)
-                                }
-                                disabled={
-                                    busy || recovering || !recoveryReady || !!intent
-                                }
-                                maxLength={21}
-                            />
+                            <Card withBorder radius='md' padding={0}>
+                                <Stack gap='md' p={{ base: 'md', sm: 'lg' }}>
+                                    <Group
+                                        justify='space-between'
+                                        gap='sm'
+                                        align='flex-start'
+                                    >
+                                        <Stack gap={4} miw={0}>
+                                            <Text size='xs' c='dimmed'>
+                                                Withdrawal amount
+                                            </Text>
+                                            <Text
+                                                fw={600}
+                                                fz={28}
+                                                lh={1.2}
+                                                style={{
+                                                    fontVariantNumeric:
+                                                        'tabular-nums',
+                                                    overflowWrap: 'anywhere',
+                                                }}
+                                            >
+                                                {accountingMoney(
+                                                    withdrawal.amount,
+                                                    withdrawal.currency,
+                                                )}
+                                            </Text>
+                                        </Stack>
+                                        <Badge
+                                            variant='light'
+                                            color='blue'
+                                            tt='capitalize'
+                                        >
+                                            {withdrawal.status}
+                                        </Badge>
+                                    </Group>
+                                    <Text size='xs' c='dimmed'>
+                                        Requested{' '}
+                                        {formatDateTime(withdrawal.createdAt)}
+                                    </Text>
+                                </Stack>
+                                <Divider />
+                                <Box p={{ base: 'md', sm: 'lg' }}>
+                                    {withdrawal.payoutSnapshot ? (
+                                        <SimpleGrid
+                                            component='dl'
+                                            m={0}
+                                            cols={{ base: 1, xs: 2 }}
+                                            spacing='md'
+                                        >
+                                            <Box miw={0}>
+                                                <Text
+                                                    component='dt'
+                                                    size='xs'
+                                                    c='dimmed'
+                                                    mb={4}
+                                                >
+                                                    Account holder
+                                                </Text>
+                                                <Text
+                                                    component='dd'
+                                                    m={0}
+                                                    size='sm'
+                                                    fw={500}
+                                                    style={{
+                                                        overflowWrap:
+                                                            'anywhere',
+                                                    }}
+                                                >
+                                                    {
+                                                        withdrawal
+                                                            .payoutSnapshot
+                                                            .accountName
+                                                    }
+                                                </Text>
+                                            </Box>
+                                            <Box miw={0}>
+                                                <Text
+                                                    component='dt'
+                                                    size='xs'
+                                                    c='dimmed'
+                                                    mb={4}
+                                                >
+                                                    {withdrawal.payoutSnapshot
+                                                        .method === 'mpesa'
+                                                        ? 'M-Pesa number'
+                                                        : 'Bank account'}
+                                                </Text>
+                                                <Text
+                                                    component='dd'
+                                                    m={0}
+                                                    size='sm'
+                                                    fw={500}
+                                                    style={{
+                                                        overflowWrap:
+                                                            'anywhere',
+                                                    }}
+                                                >
+                                                    {
+                                                        withdrawal
+                                                            .payoutSnapshot
+                                                            .destination
+                                                    }
+                                                </Text>
+                                            </Box>
+                                        </SimpleGrid>
+                                    ) : (
+                                        <Text size='sm' c='dimmed'>
+                                            No payout destination was captured
+                                            for this request. Confirm the
+                                            recipient independently before
+                                            processing payment.
+                                        </Text>
+                                    )}
+                                </Box>
+                            </Card>
                         </>
+                    )}
+                    <SimpleGrid cols={{ base: 1, xs: 2 }} spacing='lg' py='xs'>
+                        {presentation.details.map(([heading, description]) => (
+                            <Stack key={heading} gap={4}>
+                                <Text size='sm' fw={600}>
+                                    {heading}
+                                </Text>
+                                <Text size='sm' c='dimmed'>
+                                    {description}
+                                </Text>
+                            </Stack>
+                        ))}
+                    </SimpleGrid>
+                    {action === 'request' && (
+                        <Card withBorder radius='md' padding='md'>
+                            <Stack gap='md'>
+                                <Text size='sm' fw={600}>
+                                    Withdrawal details
+                                </Text>
+                                <SimpleGrid
+                                    cols={{ base: 1, xs: 2 }}
+                                    spacing='md'
+                                >
+                                    <Select
+                                        label='Currency'
+                                        required
+                                        data={Array.from(
+                                            new Set([
+                                                ...balances.map(
+                                                    (item) => item.currency,
+                                                ),
+                                                ...(intent
+                                                    ? [intent.currency]
+                                                    : []),
+                                            ]),
+                                        )}
+                                        value={currency}
+                                        onChange={setCurrency}
+                                        disabled={
+                                            busy ||
+                                            recovering ||
+                                            !recoveryReady ||
+                                            !!intent
+                                        }
+                                    />
+                                    <TextInput
+                                        label='Withdrawal amount'
+                                        required
+                                        inputMode='decimal'
+                                        description={
+                                            balance
+                                                ? `Available: ${accountingMoney(balance.available, balance.currency)}`
+                                                : 'No earned balance is available.'
+                                        }
+                                        descriptionProps={{ mb: 'xs' }}
+                                        value={amount}
+                                        onChange={(event) =>
+                                            setAmount(event.currentTarget.value)
+                                        }
+                                        disabled={
+                                            busy ||
+                                            recovering ||
+                                            !recoveryReady ||
+                                            !!intent
+                                        }
+                                        maxLength={21}
+                                    />
+                                </SimpleGrid>
+                            </Stack>
+                        </Card>
                     )}
                     {(action === 'request' || action === 'reject') && (
                         <Textarea
-                            pb='xs'
                             label={
                                 action === 'reject'
                                     ? 'Rejection reason'
                                     : 'Withdrawal note'
                             }
                             required={action === 'reject'}
+                            minRows={3}
+                            description={
+                                action === 'reject'
+                                    ? 'Explain why this request is being rejected. The reason is retained in the audit history.'
+                                    : 'Optional context for the operator processing this withdrawal.'
+                            }
+                            descriptionProps={{ mb: 'xs' }}
                             maxLength={2000}
                             value={note}
                             onChange={(event) =>
                                 setNote(event.currentTarget.value)
                             }
                             disabled={
-                                busy || (action === 'request' &&
+                                busy ||
+                                (action === 'request' &&
                                     (recovering || !recoveryReady || !!intent))
                             }
                         />
                     )}
                     {action === 'paid' && (
-                        <>
-                            <TextInput
-                                pb='xs'
-                                label='External payout reference'
-                                required
-                                maxLength={200}
-                                value={reference}
-                                onChange={(event) =>
-                                    setReference(event.currentTarget.value)
-                                }
-                                disabled={busy || submitted}
-                            />
-                            <Textarea
-                                pb='xs'
-                                label='Payout evidence'
-                                description='Receipt identifier, document location, or clear supporting details. Do not enter credentials.'
-                                descriptionProps={{ mb: 'xs' }}
-                                required
-                                maxLength={4000}
-                                value={evidence}
-                                onChange={(event) =>
-                                    setEvidence(event.currentTarget.value)
-                                }
-                                disabled={busy || submitted}
-                            />
-                        </>
+                        <Card withBorder radius='md' padding='md'>
+                            <Stack gap='md'>
+                                <Text size='sm' fw={600}>
+                                    External payment record
+                                </Text>
+                                <TextInput
+                                    label='External payout reference'
+                                    required
+                                    maxLength={200}
+                                    value={reference}
+                                    onChange={(event) =>
+                                        setReference(event.currentTarget.value)
+                                    }
+                                    disabled={busy || submitted}
+                                />
+                                <Textarea
+                                    label='Payout evidence'
+                                    description='Receipt identifier, document location, or clear supporting details. Do not enter credentials.'
+                                    descriptionProps={{ mb: 'xs' }}
+                                    required
+                                    maxLength={4000}
+                                    minRows={4}
+                                    value={evidence}
+                                    onChange={(event) =>
+                                        setEvidence(event.currentTarget.value)
+                                    }
+                                    disabled={busy || submitted}
+                                />
+                            </Stack>
+                        </Card>
                     )}
                     <Checkbox
-                        pb='xs'
+                        className={classes.approvalConfirmation}
                         label={
                             action === 'paid'
                                 ? 'I verified the external payout, amount, recipient, and evidence.'
-                                : 'I confirm this withdrawal action and amount.'
+                                : action === 'approve'
+                                  ? 'I confirm this amount and destination for manual withdrawal processing.'
+                                  : action === 'reject'
+                                    ? 'I confirm rejecting this withdrawal and releasing its reserved funds.'
+                                    : 'I confirm reserving this amount for withdrawal. No money will be sent.'
                         }
                         checked={confirmed}
                         onChange={(event) =>
@@ -374,7 +643,11 @@ export function WithdrawalForm({
                         }
                         disabled={busy || recovering || !recoveryReady}
                     />
-                    <Group justify='flex-end'>
+                    <Divider />
+                    <Group
+                        justify='flex-end'
+                        className={classes.approvalActions}
+                    >
                         {intent && !intent.withdrawalId && (
                             <Button
                                 variant='light'
@@ -396,7 +669,9 @@ export function WithdrawalForm({
                             type='submit'
                             color={action === 'reject' ? 'red' : undefined}
                             loading={busy}
-                            disabled={recovering || !recoveryReady}
+                            disabled={
+                                recovering || !recoveryReady || !confirmed
+                            }
                         >
                             {title}
                         </Button>

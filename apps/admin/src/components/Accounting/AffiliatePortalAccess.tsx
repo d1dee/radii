@@ -11,20 +11,38 @@ import { formatDateTime } from '@/lib/format';
 import {
     Alert,
     Badge,
+    Box,
     Button,
     Card,
     Center,
     Checkbox,
-    Code,
+    Collapse,
+    Divider,
     Group,
     Loader,
     Modal,
+    SimpleGrid,
     Stack,
     Text,
     Textarea,
     TextInput,
+    ThemeIcon,
+    Title,
+    UnstyledButton,
 } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { notifications } from '@mantine/notifications';
+import {
+    MdAccountBalance,
+    MdBlock,
+    MdCheckCircle,
+    MdExpandMore,
+    MdManageAccounts,
+    MdPhoneAndroid,
+    MdSchedule,
+    MdWallet,
+} from 'react-icons/md';
+import classes from './Accounting.module.css';
 
 type Action =
     | { kind: 'link' }
@@ -33,11 +51,13 @@ type Action =
 
 export function AffiliatePortalAccess({
     affiliate,
+    section = 'portal',
     linkRequest = 0,
     onLinkRequestHandled,
     onDialogChange,
 }: {
     affiliate: Affiliate;
+    section?: 'portal' | 'payout';
     linkRequest?: number;
     onLinkRequestHandled?: () => void;
     onDialogChange?: (opened: boolean) => void;
@@ -52,7 +72,8 @@ export function AffiliatePortalAccess({
     const [confirmed, setConfirmed] = useState(false);
     const [busy, setBusy] = useState(false);
     const [actionError, setActionError] = useState('');
-    const [notice, setNotice] = useState('');
+    const [destinationExpanded, setDestinationExpanded] = useState(false);
+    const destinationDetailsId = useId();
     const dialogOpen = !!action;
     useEffect(() => {
         onDialogChange?.(dialogOpen);
@@ -100,7 +121,14 @@ export function AffiliatePortalAccess({
         setConfirmed(false);
         setActionError('');
         setAction({ kind: 'link' });
-    }, [linkRequest, loading, data, membership, affiliate.status, onLinkRequestHandled]);
+    }, [
+        linkRequest,
+        loading,
+        data,
+        membership,
+        affiliate.status,
+        onLinkRequestHandled,
+    ]);
     function open(next: Action) {
         setEmail(membership?.email ?? '');
         setEvidence('');
@@ -111,12 +139,6 @@ export function AffiliatePortalAccess({
     async function submit(event: React.FormEvent) {
         event.preventDefault();
         if (!action || busy || !confirmed) return;
-        if (action.kind === 'verify' && !evidence.trim()) {
-            setActionError(
-                'Record how the account holder and exact destination were independently verified.',
-            );
-            return;
-        }
         setBusy(true);
         setActionError('');
         const result =
@@ -141,19 +163,23 @@ export function AffiliatePortalAccess({
             );
             return;
         }
-        setNotice(
-            action.kind === 'verify'
-                ? 'Payout destination version verified. No money was transferred.'
-                : action.kind === 'revoke'
-                  ? 'Portal access revoked. Financial records are retained.'
-                  : 'Registered identity linked. Portal access is active.',
-        );
+        notifications.show({
+            color: 'green',
+            message:
+                action.kind === 'verify'
+                    ? 'Payout destination approved. No money was transferred.'
+                    : action.kind === 'revoke'
+                      ? 'Portal access revoked. Financial records are retained.'
+                      : membership
+                        ? 'Portal access reactivated for the linked identity.'
+                        : 'Registered identity linked. Portal access is active.',
+        });
         setAction(null);
         setRevision((value) => value + 1);
     }
     const title =
         action?.kind === 'verify'
-            ? 'Verify payout destination'
+            ? 'Approve payout destination'
             : action?.kind === 'revoke'
               ? 'Revoke portal access'
               : membership
@@ -161,11 +187,6 @@ export function AffiliatePortalAccess({
                 : 'Link registered affiliate';
     return (
         <Stack>
-            {notice && (
-                <Alert color='green' role='status'>
-                    {notice}
-                </Alert>
-            )}
             {loading ? (
                 <Center py='lg'>
                     <Loader aria-label='Loading portal access' />
@@ -182,47 +203,144 @@ export function AffiliatePortalAccess({
                 </Alert>
             ) : data ? (
                 <>
-                    <Card withBorder>
-                        <Stack gap='sm'>
-                            <Group>
-                                <Text fw={600}>Registered identity</Text>
-                                <Badge
-                                    color={
-                                        membership?.status === 'active'
-                                            ? 'green'
-                                            : 'orange'
-                                    }
+                    {section === 'portal' && (
+                        <Card withBorder padding={0}>
+                            <Box p={{ base: 'md', sm: 'lg' }} w='100%'>
+                                <Group
+                                    justify='space-between'
+                                    gap='md'
+                                    align='flex-start'
                                 >
-                                    {membership?.status ?? 'Not linked'}
-                                </Badge>
-                            </Group>
-                            {membership ? (
-                                <>
-                                    <Text style={{ overflowWrap: 'anywhere' }}>
-                                        {membership.name} ({membership.email})
+                                    <Group
+                                        gap='sm'
+                                        wrap='nowrap'
+                                        miw={0}
+                                        style={{ flex: '1 1 240px' }}
+                                    >
+                                        <ThemeIcon
+                                            size={44}
+                                            radius='md'
+                                            variant='light'
+                                            color='blue'
+                                        >
+                                            <MdManageAccounts
+                                                size={24}
+                                                aria-hidden
+                                            />
+                                        </ThemeIcon>
+                                        <Stack gap={2} miw={0}>
+                                            <Text fw={600}>Portal access</Text>
+                                            <Text
+                                                size='sm'
+                                                c='dimmed'
+                                                style={{
+                                                    overflowWrap: 'anywhere',
+                                                }}
+                                            >
+                                                {membership
+                                                    ? `${membership.name}, ${membership.email}`
+                                                    : 'No registered identity linked'}
+                                            </Text>
+                                        </Stack>
+                                    </Group>
+                                    <Group gap='xs' wrap='nowrap'>
+                                        <Badge
+                                            variant='light'
+                                            color={
+                                                membership?.status === 'active'
+                                                    ? 'green'
+                                                    : 'orange'
+                                            }
+                                        >
+                                            {membership?.status ?? 'Not linked'}
+                                        </Badge>
+                                    </Group>
+                                </Group>
+                            </Box>
+                            <Divider />
+                            <Box p={{ base: 'md', sm: 'lg' }}>
+                                {membership ? (
+                                    <SimpleGrid
+                                        component='dl'
+                                        m={0}
+                                        cols={{ base: 1, sm: 2 }}
+                                        spacing='lg'
+                                        verticalSpacing='lg'
+                                    >
+                                        {[
+                                            [
+                                                'Registered name',
+                                                membership.name,
+                                            ],
+                                            ['Email address', membership.email],
+                                            [
+                                                'Auth identity',
+                                                membership.userId,
+                                            ],
+                                            [
+                                                'Updated',
+                                                formatDateTime(
+                                                    membership.updatedAt,
+                                                ),
+                                            ],
+                                        ].map(([label, value]) => (
+                                            <Box key={label} miw={0}>
+                                                <Text
+                                                    component='dt'
+                                                    size='xs'
+                                                    c='dimmed'
+                                                    mb={4}
+                                                >
+                                                    {label}
+                                                </Text>
+                                                <Text
+                                                    component='dd'
+                                                    m={0}
+                                                    size='sm'
+                                                    fw={500}
+                                                    style={{
+                                                        overflowWrap:
+                                                            'anywhere',
+                                                    }}
+                                                >
+                                                    {value}
+                                                </Text>
+                                            </Box>
+                                        ))}
+                                    </SimpleGrid>
+                                ) : (
+                                    <Text size='sm' c='dimmed'>
+                                        No external login can access this
+                                        affiliate's accounting records. Link a
+                                        registered, email-verified identity to
+                                        grant access.
                                     </Text>
-                                    <Text size='xs'>
-                                        Auth identity:{' '}
-                                        <Code>{membership.userId}</Code>
-                                    </Text>
-                                    <Text size='xs' c='dimmed'>
-                                        Updated{' '}
-                                        {formatDateTime(membership.updatedAt)}
-                                    </Text>
-                                    <Text size='sm'>
-                                        This accounting affiliate is permanently
-                                        linked to this login. Revocation does
-                                        not permit transfer to a different
-                                        identity.
-                                    </Text>
-                                </>
-                            ) : (
-                                <Text size='sm'>
-                                    No external login can access this affiliate's
-                                    accounting records.
+                                )}
+                                {affiliate.status === 'archived' && (
+                                    <Alert color='orange' mt='md'>
+                                        Archived affiliates cannot use the
+                                        portal. Reactivating the accounting
+                                        affiliate does not undo a separate
+                                        access revocation.
+                                    </Alert>
+                                )}
+                            </Box>
+                            <Divider />
+                            <Group
+                                p={{ base: 'md', sm: 'lg' }}
+                                justify='space-between'
+                                gap='md'
+                                align='center'
+                            >
+                                <Text
+                                    size='xs'
+                                    c='dimmed'
+                                    style={{ flex: '1 1 260px' }}
+                                >
+                                    Access is permanently linked to this login.
+                                    Revoking access keeps financial records and
+                                    does not allow transfer to another identity.
                                 </Text>
-                            )}
-                            <Group>
                                 {membership?.status === 'active' ? (
                                     <Button
                                         color='red'
@@ -238,79 +356,247 @@ export function AffiliatePortalAccess({
                                     >
                                         Reactivate portal access
                                     </Button>
-                                ) : null}
-                            </Group>
-                            {affiliate.status === 'archived' && (
-                                <Alert color='orange'>
-                                    Archived affiliates cannot use the portal.
-                                    Reactivating the accounting affiliate does not
-                                    undo a separate access revocation.
-                                </Alert>
-                            )}
-                        </Stack>
-                    </Card>
-                    <Card withBorder>
-                        <Stack gap='sm'>
-                            <Group>
-                                <Text fw={600}>Current payout destination</Text>
-                                {profile && (
-                                    <Badge
-                                        color={
-                                            profile.verifiedAt
-                                                ? 'green'
-                                                : 'orange'
-                                        }
+                                ) : (
+                                    <Button
+                                        disabled={affiliate.status !== 'active'}
+                                        onClick={() => open({ kind: 'link' })}
                                     >
-                                        {profile.verifiedAt
-                                            ? 'Verified'
-                                            : 'Pending verification'}
-                                    </Badge>
+                                        Link registered affiliate
+                                    </Button>
                                 )}
                             </Group>
+                        </Card>
+                    )}
+                    {section === 'payout' && (
+                        <Card withBorder padding={0}>
                             {profile ? (
                                 <>
-                                    <Text size='sm'>
-                                        Method:{' '}
-                                        {profile.method === 'mpesa'
-                                            ? 'M-Pesa'
-                                            : 'Bank'}
-                                    </Text>
-                                    <Text style={{ overflowWrap: 'anywhere' }}>
-                                        Account holder: {profile.accountName}
-                                    </Text>
-                                    <Text style={{ overflowWrap: 'anywhere' }}>
-                                        Destination: {profile.destination}
-                                    </Text>
-                                    <Text size='xs'>
-                                        Version: <Code>{profile.id}</Code>
-                                    </Text>
-                                    <Text size='xs' c='dimmed'>
-                                        Submitted{' '}
-                                        {formatDateTime(profile.createdAt)}
-                                    </Text>
-                                    {profile.verifiedAt ? (
-                                        <>
-                                            <Text size='sm'>
-                                                Verified{' '}
-                                                {formatDateTime(
-                                                    profile.verifiedAt,
-                                                )}{' '}
-                                                by {profile.verifiedBy}
-                                            </Text>
-                                            <Text
-                                                size='sm'
-                                                style={{
-                                                    whiteSpace: 'pre-wrap',
-                                                    overflowWrap: 'anywhere',
-                                                }}
+                                    <UnstyledButton
+                                        p={{ base: 'md', sm: 'lg' }}
+                                        w='100%'
+                                        aria-expanded={destinationExpanded}
+                                        aria-controls={destinationDetailsId}
+                                        onClick={() =>
+                                            setDestinationExpanded(
+                                                (value) => !value,
+                                            )
+                                        }
+                                    >
+                                        <Group
+                                            justify='space-between'
+                                            gap='md'
+                                            align='flex-start'
+                                        >
+                                            <Group
+                                                gap='sm'
+                                                wrap='nowrap'
+                                                miw={0}
+                                                style={{ flex: '1 1 240px' }}
                                             >
-                                                Verification evidence:{' '}
-                                                {profile.verificationEvidence}
-                                            </Text>
-                                        </>
-                                    ) : (
+                                                <ThemeIcon
+                                                    size={44}
+                                                    radius='md'
+                                                    variant='light'
+                                                    color='blue'
+                                                >
+                                                    {profile.method ===
+                                                    'mpesa' ? (
+                                                        <MdPhoneAndroid
+                                                            size={24}
+                                                            aria-hidden
+                                                        />
+                                                    ) : (
+                                                        <MdAccountBalance
+                                                            size={24}
+                                                            aria-hidden
+                                                        />
+                                                    )}
+                                                </ThemeIcon>
+                                                <Stack gap={2} miw={0}>
+                                                    <Text fw={600}>
+                                                        {profile.method ===
+                                                        'mpesa'
+                                                            ? 'M-Pesa'
+                                                            : 'Bank transfer'}
+                                                    </Text>
+                                                    <Text
+                                                        size='sm'
+                                                        c='dimmed'
+                                                        style={{
+                                                            overflowWrap:
+                                                                'anywhere',
+                                                        }}
+                                                    >
+                                                        {profile.accountName},{' '}
+                                                        {profile.destination}
+                                                    </Text>
+                                                </Stack>
+                                            </Group>
+                                            <Group gap='xs' wrap='nowrap'>
+                                                <Badge
+                                                    variant='light'
+                                                    color={
+                                                        profile.verifiedAt
+                                                            ? 'green'
+                                                            : 'orange'
+                                                    }
+                                                    leftSection={
+                                                        profile.verifiedAt ? (
+                                                            <MdCheckCircle
+                                                                size={14}
+                                                                aria-hidden
+                                                            />
+                                                        ) : (
+                                                            <MdSchedule
+                                                                size={14}
+                                                                aria-hidden
+                                                            />
+                                                        )
+                                                    }
+                                                >
+                                                    {profile.verifiedAt
+                                                        ? 'Verified by operator'
+                                                        : 'Awaiting verification'}
+                                                </Badge>
+                                                <MdExpandMore
+                                                    size={22}
+                                                    aria-hidden
+                                                    style={{
+                                                        transform:
+                                                            destinationExpanded
+                                                                ? 'rotate(180deg)'
+                                                                : undefined,
+                                                        flexShrink: 0,
+                                                    }}
+                                                />
+                                            </Group>
+                                        </Group>
+                                    </UnstyledButton>
+                                    <Collapse
+                                        expanded={destinationExpanded}
+                                        id={destinationDetailsId}
+                                    >
+                                        <Divider />
+                                        <Box p={{ base: 'md', sm: 'lg' }}>
+                                            <SimpleGrid
+                                                component='dl'
+                                                m={0}
+                                                cols={{ base: 1, sm: 2 }}
+                                                spacing='lg'
+                                                verticalSpacing='lg'
+                                            >
+                                                {[
+                                                    [
+                                                        'Account holder',
+                                                        profile.accountName,
+                                                    ],
+                                                    [
+                                                        profile.method ===
+                                                        'mpesa'
+                                                            ? 'Phone number'
+                                                            : 'Bank account',
+                                                        profile.destination,
+                                                    ],
+                                                    [
+                                                        'Submitted',
+                                                        formatDateTime(
+                                                            profile.createdAt,
+                                                        ),
+                                                    ],
+                                                    [
+                                                        'Verification',
+                                                        profile.verifiedAt
+                                                            ? `Verified ${formatDateTime(profile.verifiedAt)} by ${profile.verifiedByName?.trim() || 'Administrator no longer available'}`
+                                                            : 'Waiting for operator approval',
+                                                    ],
+                                                    ['Version', profile.id],
+                                                    ...(profile.verifiedAt
+                                                        ? [
+                                                              [
+                                                                  'Verification evidence',
+                                                                  profile.verificationEvidence,
+                                                              ],
+                                                          ]
+                                                        : []),
+                                                ].map(([label, value]) => (
+                                                    <Box key={label} miw={0}>
+                                                        <Text
+                                                            component='dt'
+                                                            size='xs'
+                                                            c='dimmed'
+                                                            mb={4}
+                                                        >
+                                                            {label}
+                                                        </Text>
+                                                        <Text
+                                                            component='dd'
+                                                            m={0}
+                                                            size='sm'
+                                                            fw={500}
+                                                            style={{
+                                                                overflowWrap:
+                                                                    'anywhere',
+                                                                whiteSpace:
+                                                                    'pre-wrap',
+                                                            }}
+                                                        >
+                                                            {value}
+                                                        </Text>
+                                                    </Box>
+                                                ))}
+                                            </SimpleGrid>
+                                        </Box>
+                                    </Collapse>
+                                </>
+                            ) : (
+                                <Stack
+                                    align='center'
+                                    gap='sm'
+                                    py='xl'
+                                    px='lg'
+                                    ta='center'
+                                >
+                                    <ThemeIcon
+                                        size={56}
+                                        radius='md'
+                                        variant='light'
+                                        color='blue'
+                                    >
+                                        <MdWallet size={28} aria-hidden />
+                                    </ThemeIcon>
+                                    <Title order={4}>
+                                        No payout destination submitted
+                                    </Title>
+                                    <Text size='sm' c='dimmed' maw={360}>
+                                        The linked affiliate must submit an
+                                        M-Pesa number or bank account in the
+                                        portal before it can be approved.
+                                    </Text>
+                                </Stack>
+                            )}
+                            <Collapse
+                                expanded={!profile || destinationExpanded}
+                            >
+                                <Divider />
+                                <Group
+                                    p={{ base: 'md', sm: 'lg' }}
+                                    justify='space-between'
+                                    gap='md'
+                                    align='center'
+                                >
+                                    <Text
+                                        size='xs'
+                                        c='dimmed'
+                                        style={{ flex: '1 1 260px' }}
+                                    >
+                                        Verification applies only to this exact
+                                        version. Changes require fresh
+                                        verification. Existing withdrawals keep
+                                        their original destination. Approval
+                                        never transfers funds.
+                                    </Text>
+                                    {profile && !profile.verifiedAt && (
                                         <Button
-                                            w='max-content'
                                             disabled={
                                                 membership?.status !==
                                                     'active' ||
@@ -323,32 +609,65 @@ export function AffiliatePortalAccess({
                                                 })
                                             }
                                         >
-                                            Verify payout destination
+                                            Approve destination
                                         </Button>
                                     )}
-                                </>
-                            ) : (
-                                <Text size='sm'>
-                                    No payout destination submitted. The linked
-                                    affiliate must submit one in the portal before
-                                    it can be verified.
-                                </Text>
-                            )}
-                            <Text size='sm' c='dimmed'>
-                                Verification applies only to this exact version.
-                                A replacement requires fresh verification.
-                                Withdrawals and external payouts remain separate
-                                manual decisions; this control never transfers
-                                funds.
-                            </Text>
-                        </Stack>
-                    </Card>
+                                </Group>
+                            </Collapse>
+                        </Card>
+                    )}
                 </>
             ) : null}
             <Modal
                 opened={!!action}
                 onClose={() => !busy && setAction(null)}
-                title={title}
+                title={
+                    action?.kind === 'verify' ? (
+                        <Stack gap={2}>
+                            <Text fw={600}>{title}</Text>
+                            <Text size='xs' c='dimmed'>
+                                Review the account before enabling withdrawals
+                            </Text>
+                        </Stack>
+                    ) : action?.kind === 'revoke' ? (
+                        <Group gap='sm' wrap='nowrap'>
+                            <ThemeIcon
+                                size={38}
+                                radius='md'
+                                variant='light'
+                                color='red'
+                            >
+                                <MdBlock size={22} aria-hidden />
+                            </ThemeIcon>
+                            <Stack gap={2}>
+                                <Text fw={600}>{title}</Text>
+                                <Text size='xs' c='dimmed'>
+                                    Remove access, not financial records
+                                </Text>
+                            </Stack>
+                        </Group>
+                    ) : (
+                        <Group gap='sm' wrap='nowrap'>
+                            <ThemeIcon
+                                size={38}
+                                radius='md'
+                                variant='light'
+                                color='blue'
+                            >
+                                <MdManageAccounts size={22} aria-hidden />
+                            </ThemeIcon>
+                            <Stack gap={2}>
+                                <Text fw={600}>{title}</Text>
+                                <Text size='xs' c='dimmed'>
+                                    {membership
+                                        ? 'Restore access for the linked identity'
+                                        : 'Grant access to a registered identity'}
+                                </Text>
+                            </Stack>
+                        </Group>
+                    )
+                }
+                size='lg'
                 closeOnClickOutside={!busy}
                 closeOnEscape={!busy}
             >
@@ -361,67 +680,339 @@ export function AffiliatePortalAccess({
                         )}
                         {action?.kind === 'link' ? (
                             <>
-                                <Alert color='orange'>
-                                    This grants access to this affiliate's
-                                    statements and withdrawal requests. The
-                                    identity must already be registered and
-                                    email-verified. The link cannot be
-                                    transferred to a different login later.
-                                </Alert>
-                                <TextInput
-                                    pb='xs'
-                                    label='Verified registered email'
-                                    description='Confirm the email directly with the intended affiliate before granting access.'
-                                    descriptionProps={{ mb: 'xs' }}
-                                    type='email'
-                                    required
-                                    maxLength={254}
-                                    value={email}
-                                    disabled={busy || !!membership}
-                                    onChange={(event) =>
-                                        setEmail(event.currentTarget.value)
-                                    }
-                                />
+                                {membership ? (
+                                    <Card withBorder radius='md' padding='md'>
+                                        <Group
+                                            gap='sm'
+                                            wrap='nowrap'
+                                            align='flex-start'
+                                        >
+                                            <ThemeIcon
+                                                size={40}
+                                                radius='md'
+                                                variant='light'
+                                                color='gray'
+                                            >
+                                                <MdManageAccounts
+                                                    size={24}
+                                                    aria-hidden
+                                                />
+                                            </ThemeIcon>
+                                            <Stack gap={3} miw={0}>
+                                                <Text
+                                                    fw={600}
+                                                    style={{
+                                                        overflowWrap:
+                                                            'anywhere',
+                                                    }}
+                                                >
+                                                    {membership.name}
+                                                </Text>
+                                                <Text
+                                                    size='sm'
+                                                    style={{
+                                                        overflowWrap:
+                                                            'anywhere',
+                                                    }}
+                                                >
+                                                    {membership.email}
+                                                </Text>
+                                                <Text
+                                                    size='xs'
+                                                    c='dimmed'
+                                                    style={{
+                                                        overflowWrap:
+                                                            'anywhere',
+                                                    }}
+                                                >
+                                                    Access to {affiliate.name}
+                                                </Text>
+                                            </Stack>
+                                        </Group>
+                                    </Card>
+                                ) : (
+                                    <TextInput
+                                        pb='xs'
+                                        label='Verified registered email'
+                                        description='Confirm the email directly with the intended affiliate before granting access.'
+                                        descriptionProps={{ mb: 'xs' }}
+                                        type='email'
+                                        required
+                                        maxLength={254}
+                                        value={email}
+                                        disabled={busy || !!membership}
+                                        onChange={(event) =>
+                                            setEmail(event.currentTarget.value)
+                                        }
+                                    />
+                                )}
+                                <SimpleGrid
+                                    cols={{ base: 1, sm: 2 }}
+                                    spacing='lg'
+                                    py='xs'
+                                >
+                                    <Stack gap='xs'>
+                                        <Group gap='xs' wrap='nowrap'>
+                                            <MdCheckCircle
+                                                size={18}
+                                                aria-hidden
+                                            />
+                                            <Text size='sm' fw={600}>
+                                                {membership
+                                                    ? 'Portal access resumes'
+                                                    : 'Portal access begins'}
+                                            </Text>
+                                        </Group>
+                                        <Text size='sm' c='dimmed'>
+                                            This identity can view statements
+                                            and submit withdrawal requests for
+                                            this affiliate. Payments still
+                                            require separate processing.
+                                        </Text>
+                                    </Stack>
+                                    <Stack gap='xs'>
+                                        <Group gap='xs' wrap='nowrap'>
+                                            <MdManageAccounts
+                                                size={18}
+                                                aria-hidden
+                                            />
+                                            <Text size='sm' fw={600}>
+                                                Linked to one identity
+                                            </Text>
+                                        </Group>
+                                        <Text size='sm' c='dimmed'>
+                                            The login must be registered and
+                                            email-verified. Access cannot be
+                                            transferred to a different identity.
+                                        </Text>
+                                    </Stack>
+                                </SimpleGrid>
+                                <Text size='xs' c='dimmed'>
+                                    Confirm this identity belongs to the
+                                    intended affiliate before granting access.
+                                    Existing financial records remain unchanged.
+                                </Text>
                             </>
                         ) : action?.kind === 'revoke' ? (
-                            <Text>
-                                Revoke {membership?.email}'s portal reads and
-                                actions for this affiliate. Earnings, balances,
-                                agreements, reservations and audit records
-                                remain intact. Admin withdrawal processing
-                                remains available.
-                            </Text>
+                            <>
+                                <Card withBorder radius='md' padding='md'>
+                                    <Group
+                                        gap='sm'
+                                        wrap='nowrap'
+                                        align='flex-start'
+                                    >
+                                        <ThemeIcon
+                                            size={40}
+                                            radius='md'
+                                            variant='light'
+                                            color='gray'
+                                        >
+                                            <MdManageAccounts
+                                                size={24}
+                                                aria-hidden
+                                            />
+                                        </ThemeIcon>
+                                        <Stack gap={3} miw={0}>
+                                            <Text
+                                                fw={600}
+                                                style={{
+                                                    overflowWrap: 'anywhere',
+                                                }}
+                                            >
+                                                {membership?.name}
+                                            </Text>
+                                            <Text
+                                                size='sm'
+                                                style={{
+                                                    overflowWrap: 'anywhere',
+                                                }}
+                                            >
+                                                {membership?.email}
+                                            </Text>
+                                            <Text
+                                                size='xs'
+                                                c='dimmed'
+                                                style={{
+                                                    overflowWrap: 'anywhere',
+                                                }}
+                                            >
+                                                Access to {affiliate.name}
+                                            </Text>
+                                        </Stack>
+                                    </Group>
+                                </Card>
+                                <SimpleGrid
+                                    cols={{ base: 1, sm: 2 }}
+                                    spacing='lg'
+                                    py='xs'
+                                >
+                                    <Stack gap='xs'>
+                                        <Group gap='xs' wrap='nowrap'>
+                                            <MdBlock size={18} aria-hidden />
+                                            <Text size='sm' fw={600}>
+                                                Portal access stops
+                                            </Text>
+                                        </Group>
+                                        <Text size='sm' c='dimmed'>
+                                            This identity will no longer be able
+                                            to view statements or submit
+                                            withdrawal requests for this
+                                            affiliate.
+                                        </Text>
+                                    </Stack>
+                                    <Stack gap='xs'>
+                                        <Group gap='xs' wrap='nowrap'>
+                                            <MdCheckCircle
+                                                size={18}
+                                                aria-hidden
+                                            />
+                                            <Text size='sm' fw={600}>
+                                                Financial records stay
+                                            </Text>
+                                        </Group>
+                                        <Text size='sm' c='dimmed'>
+                                            Earnings, balances, agreements,
+                                            reservations and audit history are
+                                            retained. Admins can still process
+                                            withdrawals.
+                                        </Text>
+                                    </Stack>
+                                </SimpleGrid>
+                                <Text size='xs' c='dimmed'>
+                                    Access can be reactivated for this same
+                                    identity later. Revocation does not allow
+                                    linking a different login.
+                                </Text>
+                            </>
                         ) : action?.kind === 'verify' ? (
                             <>
-                                <Alert color='orange'>
-                                    Independently check the account holder and
-                                    complete destination. A stale version will
-                                    be rejected by the server. No payment is
-                                    initiated.
-                                </Alert>
-                                <Text>
-                                    Account holder: {action.profile.accountName}
-                                </Text>
-                                <Text style={{ overflowWrap: 'anywhere' }}>
-                                    Destination: {action.profile.destination}
-                                </Text>
-                                <Text size='sm'>
-                                    Method:{' '}
-                                    {action.profile.method === 'mpesa'
-                                        ? 'M-Pesa'
-                                        : 'Bank'}
-                                </Text>
-                                <Text size='xs'>
-                                    Version: <Code>{action.profile.id}</Code>
-                                </Text>
+                                <Card withBorder padding={0} radius='md'>
+                                    <Stack
+                                        p={{ base: 'md', sm: 'lg' }}
+                                        gap='md'
+                                    >
+                                        <Group
+                                            justify='space-between'
+                                            align='flex-start'
+                                        >
+                                            <Group gap='xs'>
+                                                <ThemeIcon
+                                                    variant='transparent'
+                                                    color='dimmed'
+                                                    size={22}
+                                                >
+                                                    {action.profile.method ===
+                                                    'mpesa' ? (
+                                                        <MdPhoneAndroid
+                                                            size={22}
+                                                            aria-hidden
+                                                        />
+                                                    ) : (
+                                                        <MdAccountBalance
+                                                            size={22}
+                                                            aria-hidden
+                                                        />
+                                                    )}
+                                                </ThemeIcon>
+                                                <Text size='sm' fw={500}>
+                                                    {action.profile.method ===
+                                                    'mpesa'
+                                                        ? 'M-Pesa'
+                                                        : 'Bank transfer'}
+                                                </Text>
+                                            </Group>
+                                            <Badge
+                                                variant='light'
+                                                color='orange'
+                                            >
+                                                Awaiting verification
+                                            </Badge>
+                                        </Group>
+                                        <Box>
+                                            <Text size='xs' c='dimmed' mb={4}>
+                                                {action.profile.method ===
+                                                'mpesa'
+                                                    ? 'Phone number'
+                                                    : 'Bank account'}
+                                            </Text>
+                                            <Text
+                                                className={
+                                                    classes.approvalDestination
+                                                }
+                                            >
+                                                {action.profile.destination}
+                                            </Text>
+                                        </Box>
+                                        <SimpleGrid
+                                            cols={{ base: 1, xs: 2 }}
+                                            component='dl'
+                                            m={0}
+                                            spacing='md'
+                                        >
+                                            <Box miw={0}>
+                                                <Text
+                                                    component='dt'
+                                                    size='xs'
+                                                    c='dimmed'
+                                                    mb={4}
+                                                >
+                                                    Account holder
+                                                </Text>
+                                                <Text
+                                                    component='dd'
+                                                    m={0}
+                                                    fw={500}
+                                                    size='sm'
+                                                    style={{
+                                                        overflowWrap:
+                                                            'anywhere',
+                                                    }}
+                                                >
+                                                    {action.profile.accountName}
+                                                </Text>
+                                            </Box>
+                                            <Box>
+                                                <Text
+                                                    component='dt'
+                                                    size='xs'
+                                                    c='dimmed'
+                                                    mb={4}
+                                                >
+                                                    Submitted
+                                                </Text>
+                                                <Text
+                                                    component='dd'
+                                                    m={0}
+                                                    size='sm'
+                                                >
+                                                    {formatDateTime(
+                                                        action.profile
+                                                            .createdAt,
+                                                    )}
+                                                </Text>
+                                            </Box>
+                                        </SimpleGrid>
+                                    </Stack>
+                                    <Divider />
+                                    <Box px={{ base: 'md', sm: 'lg' }} py='sm'>
+                                        <Text
+                                            size='xs'
+                                            c='dimmed'
+                                            style={{ overflowWrap: 'anywhere' }}
+                                        >
+                                            Destination version:{' '}
+                                            {action.profile.id}
+                                        </Text>
+                                    </Box>
+                                </Card>
+
                                 <Textarea
-                                    pb='xs'
-                                    label='Destination verification evidence'
-                                    description='Record the independent verification method and supporting reference. Do not enter passwords or OTPs.'
+                                    label='Verification evidence (optional)'
+                                    description='Note how you confirmed account ownership. Never include passwords, PINs or OTPs.'
                                     descriptionProps={{ mb: 'xs' }}
-                                    required
+                                    placeholder='Describe the verification method and supporting reference'
                                     maxLength={2000}
-                                    minRows={3}
+                                    minRows={4}
                                     value={evidence}
                                     disabled={busy}
                                     onChange={(event) =>
@@ -431,12 +1022,13 @@ export function AffiliatePortalAccess({
                             </>
                         ) : null}
                         <Checkbox
+                            className={classes.approvalConfirmation}
                             pb='xs'
                             label={
                                 action?.kind === 'verify'
                                     ? 'I independently verified this exact payout destination.'
                                     : action?.kind === 'revoke'
-                                      ? 'I confirm revoking this identity access without deleting financial records.'
+                                      ? 'I confirm revoking portal access for this identity.'
                                       : 'I confirmed this registered identity belongs to the intended affiliate.'
                             }
                             checked={confirmed}
@@ -445,7 +1037,11 @@ export function AffiliatePortalAccess({
                                 setConfirmed(event.currentTarget.checked)
                             }
                         />
-                        <Group justify='flex-end'>
+                        <Divider />
+                        <Group
+                            justify='flex-end'
+                            className={classes.approvalActions}
+                        >
                             <Button
                                 variant='default'
                                 disabled={busy}

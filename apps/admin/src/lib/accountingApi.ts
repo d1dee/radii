@@ -243,6 +243,7 @@ export type AffiliatePayoutProfile = {
     destination: string;
     verifiedAt: string | null;
     verifiedBy: string | null;
+    verifiedByName?: string | null;
     verificationEvidence: string | null;
     createdAt: string;
 };

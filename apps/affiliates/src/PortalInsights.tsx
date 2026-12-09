@@ -1,6 +1,6 @@
 import { Alert, Paper, Stack, Table, Text, Title } from '@mantine/core';
 import type { Balance, Page, PayoutProfile } from './api';
-import { dateTime, type Paging, type WithdrawalRow } from './AccountingViews';
+import { dateTime, monthPeriod, type Paging, type WithdrawalRow } from './AccountingViews';
 import { LedgerTable } from './LedgerTable';
 import { money } from './money';
 import { ExpandableTableRow, RecordFields } from './RecordDetails';
@@ -66,7 +66,7 @@ export function EarningsBreakdown({
                             <RecordFields
                                 columns={2}
                                 fields={[
-                                    ['Month (UTC)', row.month],
+                                    ['Month (UTC)', monthPeriod(row.month)],
                                     [
                                         'Source',
                                         row.scopeType === 'nas'
@@ -116,7 +116,7 @@ export function EarningsBreakdown({
                         <Table.Td>
                             {(paging.page - 1) * paging.perPage + index + 1}
                         </Table.Td>
-                        <Table.Td>{row.month}</Table.Td>
+                        <Table.Td>{monthPeriod(row.month)}</Table.Td>
                         <Table.Td>
                             {row.scopeType === 'nas'
                                 ? 'NAS'

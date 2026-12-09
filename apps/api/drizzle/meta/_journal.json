@@ -43,6 +43,13 @@
       "when": 1796744445911,
       "tag": "0005_affiliate_domain",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796837333000,
+      "tag": "0006_affiliate_actor_constraints",
+      "breakpoints": true
     }
   ]
 }

@@ -18,7 +18,7 @@ import {
     StatementView,
     type WithdrawalRow,
 } from './AccountingViews';
-import { request, type Membership } from './api';
+import { canManageAffiliate, request, type Membership } from './api';
 import { PageLayout } from './components/PageLayout';
 import { accountViews, type AccountView } from './components/PortalLayout';
 import {
@@ -66,6 +66,7 @@ export function Dashboard({
         events: AuditEvent[];
     } | null>(null);
     const affiliateId = membership.affiliateId;
+    const canManage = canManageAffiliate(membership);
     const { data, error, revision, refresh, fail } = useAffiliateAccounting(
         affiliateId,
         tab,
@@ -74,6 +75,7 @@ export function Dashboard({
         form !== null || detailId !== null,
         earningsPaging,
         activityPaging,
+        canManage,
     );
     const failAccount = useEffectEvent(fail);
     useEffect(() => {
@@ -140,6 +142,7 @@ export function Dashboard({
                                 className='withdrawal-button'
                                 rightSection={<MdArrowOutward size={18} />}
                                 disabled={
+                                    !canManage ||
                                     !data ||
                                     (!data.profile?.verifiedAt && !pending)
                                 }
@@ -171,7 +174,7 @@ export function Dashboard({
             ) : (
                 <>
                     {tab === 'statement' && (
-                        <BalanceSummary balances={data.statement.balances} />
+                        <BalanceSummary balances={data.statement.balances} payoutUnverified={!data.profile?.verifiedAt} />
                     )}
                     {tab === 'overview' && (
                         <PortalOverview
@@ -180,18 +183,21 @@ export function Dashboard({
                             chart={data.chart}
                             withdrawals={data.withdrawals}
                             notifications={data.notifications}
+                            readOnly={!canManage}
                             onPayout={() => setForm('payout')}
                             onWithdrawal={setDetailId}
                             withdrawalDetail={detail}
                         />
                     )}
-                    {pending && (
+                    {pending && canManage && (
                         <Alert color='orange' role='status'>
                             Recover your saved withdrawal before starting
                             another.
                         </Alert>
                     )}
-                    {tab !== 'security' && !data.profile?.verifiedAt && (
+                    {tab !== 'security' && !data.profile?.verifiedAt &&
+                        (tab !== 'agreements' || (data.agreements?.total ?? 0) > 0) &&
+                        !((tab === 'statement' || tab === 'overview') && !data.statement.balances.length) && (
                         <Alert color='orange' role='note'>
                             Your operator must verify your payout destination
                             before new withdrawals.
@@ -278,7 +284,7 @@ export function Dashboard({
             <Suspense
                 fallback={<Text role='status'>Loading secure form...</Text>}
             >
-                {form === 'withdrawal' && data && (
+                {form === 'withdrawal' && data && canManage && (
                     <WithdrawalForm
                         key={`${userId}:${affiliateId}`}
                         affiliateId={affiliateId}
@@ -291,7 +297,7 @@ export function Dashboard({
                         onSaved={saved}
                     />
                 )}
-                {form === 'payout' && data && (
+                {form === 'payout' && data && canManage && (
                     <PayoutForm
                         affiliateId={affiliateId}
                         onClose={() => setForm(null)}

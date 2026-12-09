@@ -2,8 +2,11 @@ import {
     Alert,
     Badge,
     Button,
+    Container,
+    Grid,
     Group,
     Loader,
+    Modal,
     Paper,
     PasswordInput,
     Stack,
@@ -39,7 +42,31 @@ function securityError(
 
 function sessionDate(value: Date | string) {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? 'Unavailable' : date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? 'Unavailable' : date.toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+    });
+}
+
+function sessionUpdatedTime(value: Date | string) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Unavailable';
+    const time = date.toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    });
+    const day = date.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    });
+    return `${time} ${day} (last updated)`;
 }
 
 export function AccountSecurity() {
@@ -53,6 +80,9 @@ export function AccountSecurity() {
     const [passwordError, setPasswordError] = useState('');
     const [sessionError, setSessionError] = useState('');
     const [message, setMessage] = useState('');
+    const [revokeTarget, setRevokeTarget] = useState<Session | 'others' | null>(null);
+    const [revokePassword, setRevokePassword] = useState('');
+    const [revokeError, setRevokeError] = useState('');
     const requestVersion = useRef(0);
     const actionPending = useRef(false);
 
@@ -60,9 +90,6 @@ export function AccountSecurity() {
         const version = ++requestVersion.current;
         setLoading(true);
         setSessionError('');
-        // Never allow actions against a stale list or an unidentified current session.
-        setSessions([]);
-        setCurrentId(null);
         try {
             const [current, listed] = await Promise.all([
                 authClient.getSession({
@@ -75,13 +102,17 @@ export function AccountSecurity() {
             ]);
             if (version !== requestVersion.current) return;
             if (current.error || listed.error) {
+                setSessions([]);
+                setCurrentId(null);
                 setSessionError(
                     securityError(
                         current.error || listed.error || {},
-                        'Sessions could not be loaded. Refresh to try again.',
+                        'Sessions could not be loaded. We will retry automatically.',
                     ),
                 );
             } else if (!current.data) {
+                setSessions([]);
+                setCurrentId(null);
                 setSessionError(
                     'Your session has expired. Sign in again to manage account security.',
                 );
@@ -95,10 +126,13 @@ export function AccountSecurity() {
                 );
             }
         } catch {
-            if (version === requestVersion.current)
+            if (version === requestVersion.current) {
+                setSessions([]);
+                setCurrentId(null);
                 setSessionError(
-                    'Cannot reach the authentication service. Check your connection and refresh.',
+                    'Cannot reach the authentication service. Check your connection. We will retry automatically.',
                 );
+            }
         } finally {
             if (version === requestVersion.current) setLoading(false);
         }
@@ -110,6 +144,14 @@ export function AccountSecurity() {
             requestVersion.current++;
         };
     }, []);
+
+    useEffect(() => {
+        if (loading || busy !== null || revokeTarget !== null) return;
+        const timeout = window.setTimeout(() => {
+            if (!actionPending.current) void refresh();
+        }, 30000);
+        return () => window.clearTimeout(timeout);
+    }, [loading, busy, revokeTarget]);
 
     async function changePassword(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -177,12 +219,20 @@ export function AccountSecurity() {
         setBusy(session?.id || 'others');
         setSessionError('');
         setMessage('');
+        setRevokeError('');
         try {
             // Tokens are used only for Better Auth revocation, never rendered or logged.
-            const result = session
-                ? await authClient.revokeSession({ token: session.token })
-                : await authClient.revokeOtherSessions();
+            const result = await authClient.$fetch(
+                session ? '/revoke-session' : '/revoke-other-sessions',
+                {
+                    method: 'POST',
+                    body: session
+                        ? { token: session.token, password: revokePassword }
+                        : { password: revokePassword },
+                },
+            );
             if (!result.error) {
+                setRevokeTarget(null);
                 setMessage(
                     session
                         ? 'Session signed out.'
@@ -191,18 +241,19 @@ export function AccountSecurity() {
             }
             await refresh();
             if (result.error)
-                setSessionError(
+                setRevokeError(
                     securityError(
                         result.error,
-                        'Sessions could not be signed out. Refresh before trying again.',
+                        'Sessions could not be signed out. Try again.',
                     ),
                 );
         } catch {
             await refresh();
-            setSessionError(
-                'Sign-out could not be confirmed. Check your connection and refresh before retrying.',
+            setRevokeError(
+                'Sign-out could not be confirmed. Check your connection before retrying.',
             );
         } finally {
+            setRevokePassword('');
             actionPending.current = false;
             setBusy(null);
         }
@@ -212,6 +263,48 @@ export function AccountSecurity() {
         (session) => session.id !== currentId,
     );
     return (
+        <Container size='md' maw={{ sm: 'none' }} mx={0} px={0} w='100%'>
+        <Modal
+            opened={revokeTarget !== null}
+            onClose={() => {
+                if (busy !== null) return;
+                setRevokeTarget(null);
+                setRevokePassword('');
+                setRevokeError('');
+            }}
+            title='Confirm session sign-out'
+            closeOnClickOutside={busy === null}
+            closeOnEscape={busy === null}
+            withCloseButton={busy === null}
+        >
+            <form onSubmit={(event) => {
+                event.preventDefault();
+                if (revokeTarget !== null && revokePassword) {
+                    void revoke(revokeTarget === 'others' ? undefined : revokeTarget);
+                }
+            }}>
+                <Stack>
+                    <Text size='sm'>
+                        Enter your current password to sign out {revokeTarget === 'others' ? 'all other sessions' : 'this session'}.
+                        Your current session will stay signed in.
+                    </Text>
+                    {revokeError && <Alert color='red' role='alert'>{revokeError}</Alert>}
+                    <PasswordInput
+                        label='Current password'
+                        autoComplete='current-password'
+                        data-autofocus
+                        required
+                        maxLength={128}
+                        value={revokePassword}
+                        onChange={(event) => setRevokePassword(event.currentTarget.value)}
+                        disabled={busy !== null}
+                    />
+                    <Button type='submit' color='red' loading={busy !== null} disabled={loading || !revokePassword}>
+                        {revokeTarget === 'others' ? 'Sign out all other sessions' : 'Sign out session'}
+                    </Button>
+                </Stack>
+            </form>
+        </Modal>
         <Stack gap='lg' miw={0}>
             <div>
                 <Title order={2} size='h3'>
@@ -226,6 +319,8 @@ export function AccountSecurity() {
                     {message}
                 </Alert>
             )}
+            <Grid gap='lg'>
+            <Grid.Col span={{ base: 12, sm: 6 }} order={{ base: 2, sm: 1 }}>
             <Paper withBorder p={{ base: 'sm', sm: 'md' }}>
                 <Stack gap='sm'>
                     <Title order={3} size='h4'>
@@ -303,6 +398,8 @@ export function AccountSecurity() {
                     </form>
                 </Stack>
             </Paper>
+            </Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }} order={{ base: 1, sm: 2 }} miw={0}>
             <Paper withBorder p={{ base: 'sm', sm: 'md' }} miw={0}>
                 <Stack gap='sm' miw={0}>
                     <Group justify='space-between' wrap='wrap'>
@@ -310,15 +407,6 @@ export function AccountSecurity() {
                             Active sessions
                         </Title>
                         <Group gap='xs' wrap='wrap'>
-                            <Button
-                                variant='default'
-                                size='xs'
-                                loading={loading}
-                                disabled={busy !== null || loading}
-                                onClick={() => void refresh()}
-                            >
-                                Refresh sessions
-                            </Button>
                             <Button
                                 color='red'
                                 variant='light'
@@ -330,7 +418,7 @@ export function AccountSecurity() {
                                     !currentId ||
                                     !otherSessions.length
                                 }
-                                onClick={() => void revoke()}
+                                onClick={() => setRevokeTarget('others')}
                             >
                                 Sign out all other sessions
                             </Button>
@@ -340,34 +428,41 @@ export function AccountSecurity() {
                         Review devices you recognize and sign out any others.
                         Device and IP details are reported by the connection and
                         may be unavailable. Updated time is not a complete
-                        activity history.
+                        activity history. Sessions refresh automatically every 30 seconds.
                     </Text>
                     {sessionError && (
                         <Alert color='red' role='alert'>
                             {sessionError}
                         </Alert>
                     )}
-                    {loading ? (
+                    {loading && !sessions.length ? (
                         <Group role='status'>
                             <Loader size='sm' />
                             <Text size='sm'>Loading sessions...</Text>
                         </Group>
                     ) : sessions.length ? (
                         <PageTableScrollContainer
-                            minWidth={700}
+                            minWidth={0}
                             w='100%'
                             role='region'
                             aria-label='Active sessions'
                             tabIndex={0}
                         >
-                            <Table withRowBorders highlightOnHover>
+                            <Table
+                                withRowBorders
+                                highlightOnHover
+                                layout='fixed'
+                                styles={{
+                                    th: { whiteSpace: 'normal', overflowWrap: 'anywhere' },
+                                    td: { whiteSpace: 'normal', overflowWrap: 'anywhere' },
+                                }}
+                            >
                                 <Table.Thead>
                                     <Table.Tr>
-                                        <Table.Th>Device / browser</Table.Th>
-                                        <Table.Th>IP address</Table.Th>
-                                        <Table.Th>Session details</Table.Th>
-                                        <Table.Th>Details</Table.Th>
-                                        <Table.Th>Action</Table.Th>
+                                        <Table.Th w='30%'>Device / browser</Table.Th>
+                                        <Table.Th w='22%'>IP address</Table.Th>
+                                        <Table.Th w='28%'>Session details</Table.Th>
+                                        <Table.Th w='20%'>Action</Table.Th>
                                     </Table.Tr>
                                 </Table.Thead>
                                 <Table.Tbody>
@@ -376,7 +471,8 @@ export function AccountSecurity() {
                                             key={session.id}
                                             id={`session-${session.id}`}
                                             title='Session details'
-                                            colSpan={5}
+                                            colSpan={4}
+                                            showDetailsControl={false}
                                             details={
                                                 <RecordFields
                                                     columns={2}
@@ -393,12 +489,6 @@ export function AccountSecurity() {
                                                             'Signed in',
                                                             sessionDate(
                                                                 session.createdAt,
-                                                            ),
-                                                        ],
-                                                        [
-                                                            'Updated',
-                                                            sessionDate(
-                                                                session.updatedAt,
                                                             ),
                                                         ],
                                                         [
@@ -432,6 +522,11 @@ export function AccountSecurity() {
                                                             size='xs'
                                                             color='red'
                                                             variant='light'
+                                                            maw='100%'
+                                                            h='auto'
+                                                            py={6}
+                                                            px={6}
+                                                            styles={{ label: { whiteSpace: 'normal' } }}
                                                             loading={
                                                                 busy === session.id
                                                             }
@@ -440,7 +535,7 @@ export function AccountSecurity() {
                                                                 !currentId
                                                             }
                                                             onClick={() =>
-                                                                void revoke(session)
+                                                                setRevokeTarget(session)
                                                             }
                                                             aria-label={`Sign out session from ${session.ipAddress || 'unknown IP address'}`}
                                                         >
@@ -453,23 +548,13 @@ export function AccountSecurity() {
                                             <Table.Td maw={320}>
                                                 <Text
                                                     size='sm'
-                                                    style={{
-                                                        overflowWrap:
-                                                            'anywhere',
-                                                    }}
+                                                    maw='100%'
+                                                    truncate='end'
+                                                    title={session.userAgent || 'Unknown device / browser'}
                                                 >
                                                     {session.userAgent ||
                                                         'Unknown device / browser'}
                                                 </Text>
-                                                {session.id === currentId && (
-                                                    <Badge
-                                                        color='green'
-                                                        size='sm'
-                                                        mt='xs'
-                                                    >
-                                                        Current session
-                                                    </Badge>
-                                                )}
                                             </Table.Td>
                                             <Table.Td>
                                                 <Text size='sm'>
@@ -478,24 +563,17 @@ export function AccountSecurity() {
                                                 </Text>
                                             </Table.Td>
                                             <Table.Td>
-                                                <Text size='xs'>
-                                                    Signed in:{' '}
-                                                    {sessionDate(
-                                                        session.createdAt,
-                                                    )}
-                                                </Text>
-                                                <Text size='xs'>
-                                                    Updated:{' '}
-                                                    {sessionDate(
-                                                        session.updatedAt,
-                                                    )}
-                                                </Text>
-                                                <Text size='xs'>
-                                                    Expires:{' '}
-                                                    {sessionDate(
-                                                        session.expiresAt,
-                                                    )}
-                                                </Text>
+                                                {session.id === currentId ? (
+                                                    <Badge color='green' size='sm' maw='100%'>
+                                                        Current session
+                                                    </Badge>
+                                                ) : (
+                                                    <Text size='xs'>
+                                                        {sessionUpdatedTime(
+                                                            session.updatedAt,
+                                                        )}
+                                                    </Text>
+                                                )}
                                             </Table.Td>
                                         </ExpandableTableRow>
                                     ))}
@@ -504,11 +582,14 @@ export function AccountSecurity() {
                         </PageTableScrollContainer>
                     ) : !sessionError ? (
                         <Text size='sm' c='dimmed'>
-                            No active sessions to show. Refresh to check again.
+                            No active sessions to show. Sessions refresh automatically.
                         </Text>
                     ) : null}
                 </Stack>
             </Paper>
+            </Grid.Col>
+            </Grid>
         </Stack>
+        </Container>
     );
 }

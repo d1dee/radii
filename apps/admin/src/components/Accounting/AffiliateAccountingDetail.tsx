@@ -10,7 +10,6 @@ import {
     type AccountingPage,
     type Affiliate,
     type AffiliateAgreementDetail,
-    type AffiliateJournal,
     type AffiliateStatement,
     type AffiliateWithdrawal,
 } from '@/lib/accountingApi';
@@ -26,6 +25,7 @@ import {
     Card,
     Center,
     Checkbox,
+    Divider,
     Drawer,
     Group,
     Loader,
@@ -36,24 +36,35 @@ import {
     Table,
     Tabs,
     Text,
+    ThemeIcon,
     Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useEffect, useState } from 'react';
 import {
     MdCheck,
+    MdArchive,
+    MdUnarchive,
     MdClose,
     MdHistory,
     MdMoreVert,
     MdPayments,
+    MdReceiptLong,
+    MdHandshake,
 } from 'react-icons/md';
 import classes from './Accounting.module.css';
-import { AccountingRow, AccountingTable } from './AccountingTable';
+import {
+    AccountingEmptyState,
+    AccountingRow,
+    AccountingTable,
+} from './AccountingTable';
 import { AffiliateForm } from './AffiliateForm';
 import { AffiliatePortalAccess } from './AffiliatePortalAccess';
 import { AgreementForm } from './AgreementForm';
+import { AgreementEntryRow } from './AgreementEntryRow';
 import { WithdrawalAudit } from './WithdrawalAudit';
 import { WithdrawalForm } from './WithdrawalForm';
+import { StatementEntryRow } from './StatementEntryDetails';
 
 type Detail = {
     affiliate: Affiliate;
@@ -65,18 +76,6 @@ type Detail = {
 type FinancialAction = {
     action: 'request' | 'approve' | 'reject' | 'paid';
     withdrawal?: AffiliateWithdrawal;
-};
-const journalLabels = {
-    accrual: 'Commission earned',
-    reserve: 'Withdrawal reserved',
-    release: 'Reservation released',
-    paid: 'External payout',
-};
-const accountLabels: Record<string, string> = {
-    commission_expense: 'Commission expense',
-    available: 'Available balance',
-    reserved: 'Reserved balance',
-    external_payment: 'External payout',
 };
 
 export function AffiliateAccountingDetail({
@@ -115,10 +114,14 @@ export function AffiliateAccountingDetail({
         };
     }, [id]);
     const [auditId, setAuditId] = useState<string | null>(null);
-    const [journal, setJournal] = useState<AffiliateJournal | null>(null);
+    const [expandedAgreementId, setExpandedAgreementId] = useState<
+        string | null
+    >(null);
+    const [expandedJournalId, setExpandedJournalId] = useState<string | null>(
+        null,
+    );
     const [portalDialogOpen, setPortalDialogOpen] = useState(false);
     const [linkAccountRequest, setLinkAccountRequest] = useState(0);
-    const [notice, setNotice] = useState('');
     const [exporting, setExporting] = useState(false);
     const [exportError, setExportError] = useState('');
     const [tab, setTab] = useState<string | null>('statement');
@@ -128,7 +131,6 @@ export function AffiliateAccountingDetail({
         statusModal ||
         !!action ||
         !!auditId ||
-        !!journal ||
         portalDialogOpen;
     useEffect(() => {
         let cancelled = false;
@@ -138,14 +140,19 @@ export function AffiliateAccountingDetail({
         const load = async () => {
             if (refreshing) return;
             refreshing = true;
-            const [affiliate, statement, agreements, withdrawals, portalAccess] =
-                await Promise.all([
-                    getAffiliate(id),
-                    getAffiliateStatement(id, statementPage),
-                    listAgreements(id, agreementPage),
-                    listWithdrawals(id, withdrawalPage),
-                    getAffiliatePortalAccess(id),
-                ]);
+            const [
+                affiliate,
+                statement,
+                agreements,
+                withdrawals,
+                portalAccess,
+            ] = await Promise.all([
+                getAffiliate(id),
+                getAffiliateStatement(id, statementPage),
+                listAgreements(id, agreementPage),
+                listWithdrawals(id, withdrawalPage),
+                getAffiliatePortalAccess(id),
+            ]);
             refreshing = false;
             if (cancelled) return;
             setLoading(false);
@@ -192,7 +199,7 @@ export function AffiliateAccountingDetail({
         };
     }, [id, revision, statementPage, agreementPage, withdrawalPage]);
     const refresh = (message = '') => {
-        setNotice(message);
+        if (message) notifications.show({ color: 'green', message });
         setRevision((value) => value + 1);
     };
     async function changeStatus() {
@@ -401,16 +408,6 @@ export function AffiliateAccountingDetail({
                         {exportError}
                     </Alert>
                 )}
-                {notice && (
-                    <Alert
-                        color='green'
-                        role='status'
-                        withCloseButton
-                        onClose={() => setNotice('')}
-                    >
-                        {notice}
-                    </Alert>
-                )}
                 {loading ? (
                     <Center py='xl'>
                         <Loader aria-label='Loading affiliate accounting' />
@@ -429,7 +426,8 @@ export function AffiliateAccountingDetail({
                                 {active ? 'Active' : 'Archived'}
                             </Badge>
                             <Text size='xs' c='dimmed'>
-                                Created {formatDateTime(data.affiliate.createdAt)}
+                                Created{' '}
+                                {formatDateTime(data.affiliate.createdAt)}
                             </Text>
                         </Group>
                         {data.affiliate.notes && (
@@ -525,87 +523,54 @@ export function AffiliateAccountingDetail({
                             <Tabs.Panel value='statement' pt='md'>
                                 <Stack>
                                     <Text size='sm' c='dimmed'>
-                                        Each row records equal debit and credit
-                                        entries. Open its source details to
-                                        inspect collection and agreement
-                                        attribution.
+                                        Select a movement to inspect its balance
+                                        changes and source records.
                                     </Text>
                                     <AccountingTable
                                         headers={[
-                                            '#',
-                                            'Recorded',
                                             'Movement',
+                                            'Recorded',
                                             'Amount',
-                                            'Debit',
-                                            'Credit',
-                                            'Source',
                                         ]}
                                         total={data.statement.total}
                                         page={statementPage}
-                                        onPage={setStatementPage}
-                                        empty='No journal movements yet.'
+                                        onPage={(page) => {
+                                            setExpandedJournalId(null);
+                                            setStatementPage(page);
+                                        }}
+                                        tableClassName={classes.statementTable}
+                                        empty={
+                                            <AccountingEmptyState
+                                                icon={
+                                                    <MdReceiptLong
+                                                        size={28}
+                                                        aria-hidden
+                                                    />
+                                                }
+                                                title='No statement entries yet'
+                                                description='Commission earnings and withdrawal movements will appear here as they are recorded. Earnings begin after eligible collections are confirmed.'
+                                            />
+                                        }
                                         label='Statement table'
                                     >
-                                        {data.statement.items.map(
-                                            (entry, index) => (
-                                                <AccountingRow
-                                                    key={entry.id}
-                                                    label={`View ${journalLabels[entry.kind]} details`}
-                                                    onOpen={() =>
-                                                        setJournal(entry)
-                                                    }
-                                                >
-                                                    <Table.Td>
-                                                        {tableRowNumber(
-                                                            statementPage,
-                                                            10,
-                                                            index,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {formatDateTime(
-                                                            entry.createdAt,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {
-                                                            journalLabels[
-                                                                entry.kind
-                                                            ]
-                                                        }
-                                                    </Table.Td>
-                                                    <Table.Td className='admin-table-value'>
-                                                        {accountingMoney(
-                                                            entry.amount,
-                                                            entry.currency,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {accountLabels[
-                                                            entry.debitAccount
-                                                        ] ?? 'Other account'}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {accountLabels[
-                                                            entry.creditAccount
-                                                        ] ?? 'Other account'}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        <Button
-                                                            variant='subtle'
-                                                            size='xs'
-                                                            onClick={() =>
-                                                                setJournal(
-                                                                    entry,
-                                                                )
-                                                            }
-                                                        >
-                                                            View details
-                                                        </Button>
-                                                    </Table.Td>
-                                                </AccountingRow>
-                                            ),
-                                        )}
+                                        {data.statement.items.map((entry) => (
+                                            <StatementEntryRow
+                                                key={entry.id}
+                                                entry={entry}
+                                                expanded={
+                                                    expandedJournalId ===
+                                                    entry.id
+                                                }
+                                                onToggle={() =>
+                                                    setExpandedJournalId(
+                                                        (current) =>
+                                                            current === entry.id
+                                                                ? null
+                                                                : entry.id,
+                                                    )
+                                                }
+                                            />
+                                        ))}
                                     </AccountingTable>
                                 </Stack>
                             </Tabs.Panel>
@@ -620,340 +585,265 @@ export function AffiliateAccountingDetail({
                                     </Group>
                                     <AccountingTable
                                         headers={[
-                                            '#',
-                                            'Scope',
                                             'Assigned to',
                                             'Commission',
                                             'Status',
-                                            'Effective From',
-                                            'Recorded',
-                                            'Recorded By',
                                         ]}
                                         total={data.agreements.total}
                                         page={agreementPage}
-                                        onPage={setAgreementPage}
-                                        empty='No agreements. Add a prospective rate for an owned NAS or service account.'
+                                        onPage={(page) => {
+                                            setExpandedAgreementId(null);
+                                            setAgreementPage(page);
+                                        }}
+                                        tableClassName={classes.statementTable}
+                                        empty={
+                                            <AccountingEmptyState
+                                                icon={
+                                                    <MdHandshake
+                                                        size={28}
+                                                        aria-hidden
+                                                    />
+                                                }
+                                                title='No agreements yet'
+                                                description='Set a commission rate for an owned NAS device or service account. The agreement applies to eligible collections from its effective date.'
+                                            >
+                                                <Button
+                                                    variant='light'
+                                                    disabled={
+                                                        loading || !active
+                                                    }
+                                                    onClick={() =>
+                                                        setAddingAgreement(true)
+                                                    }
+                                                >
+                                                    Add agreement
+                                                </Button>
+                                            </AccountingEmptyState>
+                                        }
                                         label='Agreements table'
                                     >
                                         {data.agreements.items.map(
-                                            (agreement, index) => {
-                                                const scheduled =
-                                                    new Date(
-                                                        agreement.effectiveFrom,
-                                                    ).getTime() > Date.now();
-                                                const overridden =
-                                                    !agreement.isCurrent &&
-                                                    !scheduled;
-                                                const status =
-                                                    agreement.isCurrent
-                                                        ? agreement.rateBps ===
-                                                          0
-                                                            ? 'Stopped'
-                                                            : 'Current'
-                                                        : scheduled
-                                                          ? 'Scheduled'
-                                                          : 'Overridden';
-                                                return (
-                                                    <Table.Tr
-                                                        key={agreement.id}
-                                                        style={{
-                                                            opacity: overridden
-                                                                ? 0.75
-                                                                : undefined,
-                                                        }}
-                                                    >
-                                                        <Table.Td>
-                                                            {tableRowNumber(
-                                                                agreementPage,
-                                                                10,
-                                                                index,
-                                                            )}
-                                                        </Table.Td>
-                                                        <Table.Td>
-                                                            <Stack gap={2}>
-                                                                <Text size='sm'>
-                                                                    {agreement.scopeType ===
-                                                                    'nas'
-                                                                        ? 'NAS device'
-                                                                        : 'Service account'}
-                                                                </Text>
-                                                                {agreement.scopeType ===
-                                                                    'service_account' && (
-                                                                    <Text
-                                                                        size='xs'
-                                                                        c='dimmed'
-                                                                    >
-                                                                        Takes
-                                                                        precedence
-                                                                        over NAS
-                                                                        rates
-                                                                    </Text>
-                                                                )}
-                                                            </Stack>
-                                                        </Table.Td>
-                                                        <Table.Td>
-                                                            <Stack gap={2}>
-                                                                <Text size='sm'>
-                                                                    {agreement.scopeLabel ||
-                                                                        'Scope no longer available'}
-                                                                </Text>
-                                                                {agreement.scopeDetail && (
-                                                                    <Text
-                                                                        size='xs'
-                                                                        c='dimmed'
-                                                                    >
-                                                                        {
-                                                                            agreement.scopeDetail
-                                                                        }
-                                                                    </Text>
-                                                                )}
-                                                            </Stack>
-                                                        </Table.Td>
-                                                        <Table.Td>
-                                                            {(
-                                                                agreement.rateBps /
-                                                                100
-                                                            ).toFixed(2)}
-                                                            %
-                                                        </Table.Td>
-                                                        <Table.Td>
-                                                            <Stack gap={2}>
-                                                                <Badge
-                                                                    color={
-                                                                        status ===
-                                                                        'Current'
-                                                                            ? 'green'
-                                                                            : status ===
-                                                                                'Scheduled'
-                                                                              ? 'blue'
-                                                                              : 'gray'
-                                                                    }
-                                                                >
-                                                                    {status}
-                                                                </Badge>
-                                                                {agreement.effectiveTo && (
-                                                                    <Text
-                                                                        size='xs'
-                                                                        c='dimmed'
-                                                                    >
-                                                                        {overridden
-                                                                            ? 'Ended'
-                                                                            : 'Ends'}{' '}
-                                                                        {formatDateTime(
-                                                                            agreement.effectiveTo,
-                                                                        )}
-                                                                    </Text>
-                                                                )}
-                                                            </Stack>
-                                                        </Table.Td>
-                                                        <Table.Td>
-                                                            {formatDateTime(
-                                                                agreement.effectiveFrom,
-                                                            )}
-                                                        </Table.Td>
-                                                        <Table.Td>
-                                                            {formatDateTime(
-                                                                agreement.createdAt,
-                                                            )}
-                                                        </Table.Td>
-                                                        <Table.Td>
-                                                            <Stack gap={2}>
-                                                                <Text size='sm'>
-                                                                    {agreement.actorName ||
-                                                                        agreement.actorEmail ||
-                                                                        'Administrator no longer available'}
-                                                                </Text>
-                                                                {agreement.actorName &&
-                                                                    agreement.actorEmail && (
-                                                                        <Text
-                                                                            size='xs'
-                                                                            c='dimmed'
-                                                                        >
-                                                                            {
-                                                                                agreement.actorEmail
-                                                                            }
-                                                                        </Text>
-                                                                    )}
-                                                            </Stack>
-                                                        </Table.Td>
-                                                    </Table.Tr>
-                                                );
-                                            },
+                                            (agreement) => (
+                                                <AgreementEntryRow
+                                                    key={agreement.id}
+                                                    agreement={agreement}
+                                                    expanded={
+                                                        expandedAgreementId ===
+                                                        agreement.id
+                                                    }
+                                                    onToggle={() =>
+                                                        setExpandedAgreementId(
+                                                            (current) =>
+                                                                current ===
+                                                                agreement.id
+                                                                    ? null
+                                                                    : agreement.id,
+                                                        )
+                                                    }
+                                                />
+                                            ),
                                         )}
                                     </AccountingTable>
                                 </Stack>
                             </Tabs.Panel>
                             <Tabs.Panel value='withdrawals' pt='md'>
                                 <Stack>
-                                    <Group justify='space-between'>
-                                        <Text size='sm' c='dimmed'>
-                                            Manual reservations, approvals,
-                                            rejections and externally paid
-                                            receipts. No automatic B2C.
-                                        </Text>
-                                    </Group>
-                                    <AccountingTable
-                                        headers={[
-                                            '#',
-                                            'Requested',
-                                            'Amount',
-                                            'Status',
-                                            'Reference',
-                                            'Actions',
-                                        ]}
-                                        total={data.withdrawals.total}
-                                        page={withdrawalPage}
-                                        onPage={setWithdrawalPage}
-                                        empty='No withdrawal requests.'
-                                        label='Withdrawals table'
-                                    >
-                                        {data.withdrawals.items.map(
-                                            (withdrawal, index) => (
-                                                <AccountingRow
-                                                    key={withdrawal.id}
-                                                    label={`View ${withdrawal.status} withdrawal audit`}
-                                                    onOpen={() =>
-                                                        setAuditId(
-                                                            withdrawal.id,
-                                                        )
-                                                    }
-                                                >
-                                                    <Table.Td>
-                                                        {tableRowNumber(
-                                                            withdrawalPage,
-                                                            10,
-                                                            index,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {formatDateTime(
-                                                            withdrawal.createdAt,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td className='admin-table-value'>
-                                                        {accountingMoney(
-                                                            withdrawal.amount,
-                                                            withdrawal.currency,
-                                                        )}
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        <Badge
-                                                            color={
-                                                                withdrawal.status ===
-                                                                'paid'
-                                                                    ? 'green'
-                                                                    : withdrawal.status ===
-                                                                        'rejected'
-                                                                      ? 'red'
-                                                                      : 'orange'
-                                                            }
-                                                        >
-                                                            {withdrawal.status}
-                                                        </Badge>
-                                                    </Table.Td>
-                                                    <Table.Td>
-                                                        {withdrawal.reference ||
-                                                            'Not recorded'}
-                                                    </Table.Td>
-                                                    <Table.Td className='admin-table-actions'>
-                                                        <TableRowActions
-                                                            actions={[
+                                    <AffiliatePortalAccess
+                                        key={`payout-${id}`}
+                                        affiliate={data.affiliate}
+                                        section='payout'
+                                        onDialogChange={setPortalDialogOpen}
+                                    />
+
+                                    {data.withdrawals.total === 0 ? (
+                                        <AccountingEmptyState
+                                            icon={
+                                                <MdPayments
+                                                    size={28}
+                                                    aria-hidden
+                                                />
+                                            }
+                                            title='No withdrawals yet'
+                                            description="Request a withdrawal from the affiliate's available balance. Requests, approvals and payout history will appear here."
+                                        >
+                                            <Button
+                                                variant='light'
+                                                disabled={loading}
+                                                onClick={() =>
+                                                    setAction({
+                                                        action: 'request',
+                                                    })
+                                                }
+                                            >
+                                                Request withdrawal
+                                            </Button>
+                                        </AccountingEmptyState>
+                                    ) : (
+                                        <AccountingTable
+                                            headers={[
+                                                '#',
+                                                'Requested',
+                                                'Amount',
+                                                'Status',
+                                                'Reference',
+                                                'Actions',
+                                            ]}
+                                            total={data.withdrawals.total}
+                                            page={withdrawalPage}
+                                            onPage={setWithdrawalPage}
+                                            empty='No withdrawal requests.'
+                                            label='Withdrawals table'
+                                        >
+                                            {data.withdrawals.items.map(
+                                                (withdrawal, index) => (
+                                                    <AccountingRow
+                                                        key={withdrawal.id}
+                                                        label={`View ${withdrawal.status} withdrawal audit`}
+                                                        onOpen={() =>
+                                                            setAuditId(
+                                                                withdrawal.id,
+                                                            )
+                                                        }
+                                                    >
+                                                        <Table.Td>
+                                                            {tableRowNumber(
+                                                                withdrawalPage,
+                                                                10,
+                                                                index,
+                                                            )}
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            {formatDateTime(
+                                                                withdrawal.createdAt,
+                                                            )}
+                                                        </Table.Td>
+                                                        <Table.Td className='admin-table-value'>
+                                                            {accountingMoney(
+                                                                withdrawal.amount,
+                                                                withdrawal.currency,
+                                                            )}
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            <Badge
+                                                                color={
+                                                                    withdrawal.status ===
+                                                                    'paid'
+                                                                        ? 'green'
+                                                                        : withdrawal.status ===
+                                                                            'rejected'
+                                                                          ? 'red'
+                                                                          : 'orange'
+                                                                }
+                                                            >
                                                                 {
-                                                                    label: 'Audit history',
-                                                                    icon: (
-                                                                        <MdHistory
-                                                                            size={
-                                                                                18
-                                                                            }
-                                                                        />
-                                                                    ),
-                                                                    onClick:
-                                                                        () =>
-                                                                            setAuditId(
-                                                                                withdrawal.id,
-                                                                            ),
-                                                                },
-                                                                ...(withdrawal.status ===
-                                                                'reserved'
-                                                                    ? [
-                                                                          {
-                                                                              label: 'Approve',
-                                                                              icon: (
-                                                                                  <MdCheck
-                                                                                      size={
-                                                                                          18
-                                                                                      }
-                                                                                  />
-                                                                              ),
-                                                                              onClick:
-                                                                                  () =>
-                                                                                      setAction(
-                                                                                          {
-                                                                                              action: 'approve',
-                                                                                              withdrawal,
-                                                                                          },
-                                                                                      ),
-                                                                          },
-                                                                      ]
-                                                                    : []),
-                                                                ...([
-                                                                    'reserved',
-                                                                    'approved',
-                                                                ].includes(
-                                                                    withdrawal.status,
-                                                                )
-                                                                    ? [
-                                                                          {
-                                                                              label: 'Reject',
-                                                                              icon: (
-                                                                                  <MdClose
-                                                                                      size={
-                                                                                          18
-                                                                                      }
-                                                                                  />
-                                                                              ),
-                                                                              color: 'red',
-                                                                              onClick:
-                                                                                  () =>
-                                                                                      setAction(
-                                                                                          {
-                                                                                              action: 'reject',
-                                                                                              withdrawal,
-                                                                                          },
-                                                                                      ),
-                                                                          },
-                                                                      ]
-                                                                    : []),
-                                                                ...(withdrawal.status ===
-                                                                'approved'
-                                                                    ? [
-                                                                          {
-                                                                              label: 'Record payout',
-                                                                              icon: (
-                                                                                  <MdPayments
-                                                                                      size={
-                                                                                          18
-                                                                                      }
-                                                                                  />
-                                                                              ),
-                                                                              onClick:
-                                                                                  () =>
-                                                                                      setAction(
-                                                                                          {
-                                                                                              action: 'paid',
-                                                                                              withdrawal,
-                                                                                          },
-                                                                                      ),
-                                                                          },
-                                                                      ]
-                                                                    : []),
-                                                            ]}
-                                                        />
-                                                    </Table.Td>
-                                                </AccountingRow>
-                                            ),
-                                        )}
-                                    </AccountingTable>
+                                                                    withdrawal.status
+                                                                }
+                                                            </Badge>
+                                                        </Table.Td>
+                                                        <Table.Td>
+                                                            {withdrawal.reference ||
+                                                                'Not recorded'}
+                                                        </Table.Td>
+                                                        <Table.Td className='admin-table-actions'>
+                                                            <TableRowActions
+                                                                actions={[
+                                                                    {
+                                                                        label: 'Audit history',
+                                                                        icon: (
+                                                                            <MdHistory
+                                                                                size={
+                                                                                    18
+                                                                                }
+                                                                            />
+                                                                        ),
+                                                                        onClick:
+                                                                            () =>
+                                                                                setAuditId(
+                                                                                    withdrawal.id,
+                                                                                ),
+                                                                    },
+                                                                    ...(withdrawal.status ===
+                                                                    'reserved'
+                                                                        ? [
+                                                                              {
+                                                                                  label: 'Approve',
+                                                                                  icon: (
+                                                                                      <MdCheck
+                                                                                          size={
+                                                                                              18
+                                                                                          }
+                                                                                      />
+                                                                                  ),
+                                                                                  onClick:
+                                                                                      () =>
+                                                                                          setAction(
+                                                                                              {
+                                                                                                  action: 'approve',
+                                                                                                  withdrawal,
+                                                                                              },
+                                                                                          ),
+                                                                              },
+                                                                          ]
+                                                                        : []),
+                                                                    ...([
+                                                                        'reserved',
+                                                                        'approved',
+                                                                    ].includes(
+                                                                        withdrawal.status,
+                                                                    )
+                                                                        ? [
+                                                                              {
+                                                                                  label: 'Reject',
+                                                                                  icon: (
+                                                                                      <MdClose
+                                                                                          size={
+                                                                                              18
+                                                                                          }
+                                                                                      />
+                                                                                  ),
+                                                                                  color: 'red',
+                                                                                  onClick:
+                                                                                      () =>
+                                                                                          setAction(
+                                                                                              {
+                                                                                                  action: 'reject',
+                                                                                                  withdrawal,
+                                                                                              },
+                                                                                          ),
+                                                                              },
+                                                                          ]
+                                                                        : []),
+                                                                    ...(withdrawal.status ===
+                                                                    'approved'
+                                                                        ? [
+                                                                              {
+                                                                                  label: 'Record payout',
+                                                                                  icon: (
+                                                                                      <MdPayments
+                                                                                          size={
+                                                                                              18
+                                                                                          }
+                                                                                      />
+                                                                                  ),
+                                                                                  onClick:
+                                                                                      () =>
+                                                                                          setAction(
+                                                                                              {
+                                                                                                  action: 'paid',
+                                                                                                  withdrawal,
+                                                                                              },
+                                                                                          ),
+                                                                              },
+                                                                          ]
+                                                                        : []),
+                                                                ]}
+                                                            />
+                                                        </Table.Td>
+                                                    </AccountingRow>
+                                                ),
+                                            )}
+                                        </AccountingTable>
+                                    )}
                                 </Stack>
                             </Tabs.Panel>
                             <Tabs.Panel value='portal' pt='md'>
@@ -1009,7 +899,16 @@ export function AffiliateAccountingDetail({
                             setAction(null);
                             setWithdrawalPage(1);
                             setStatementPage(1);
-                            refresh('Withdrawal action recorded.');
+                            refresh(
+                                {
+                                    request:
+                                        'Withdrawal requested. Funds are reserved; no money was sent.',
+                                    approve:
+                                        'Withdrawal approved for manual processing. No money was sent.',
+                                    reject: 'Withdrawal rejected. Reserved funds returned to the available balance.',
+                                    paid: 'External payout recorded. No money was transferred by Radii.',
+                                }[action.action],
+                            );
                         }}
                     />
                 )}
@@ -1020,230 +919,38 @@ export function AffiliateAccountingDetail({
                         onClose={() => setAuditId(null)}
                     />
                 )}
-                {journal && (
-                    <Modal
-                        opened
-                        onClose={() => setJournal(null)}
-                        title={journalLabels[journal.kind]}
-                        size='lg'
-                    >
-                        <Stack>
-                            <Text fw={600}>
-                                {accountingMoney(
-                                    journal.amount,
-                                    journal.currency,
-                                )}
-                            </Text>
-                            <Text size='sm'>
-                                Recorded {formatDateTime(journal.createdAt)}
-                            </Text>
-                            <Text size='sm'>
-                                Debit:{' '}
-                                {accountLabels[journal.debitAccount] ??
-                                    'Other account'}
-                            </Text>
-                            <Text size='sm'>
-                                Credit:{' '}
-                                {accountLabels[journal.creditAccount] ??
-                                    'Other account'}
-                            </Text>
-                            {journal.kind === 'accrual' && (
-                                <>
-                                    <Title order={5}>
-                                        Confirmed collection
-                                    </Title>
-                                    {typeof journal.snapshot
-                                        .collectionAmount === 'string' && (
-                                        <Text size='sm'>
-                                            Gross collection:{' '}
-                                            {accountingMoney(
-                                                journal.snapshot
-                                                    .collectionAmount,
-                                                journal.currency,
-                                            )}
-                                        </Text>
-                                    )}
-                                    {typeof journal.snapshot.rateBps ===
-                                        'number' && (
-                                        <Text size='sm'>
-                                            Commission rate:{' '}
-                                            {(
-                                                journal.snapshot.rateBps / 100
-                                            ).toFixed(2)}
-                                            %
-                                        </Text>
-                                    )}
-                                    {typeof journal.snapshot
-                                        .collectionRecordedAt === 'string' && (
-                                        <Text size='sm'>
-                                            Collection confirmed{' '}
-                                            {formatDateTime(
-                                                journal.snapshot
-                                                    .collectionRecordedAt,
-                                            )}
-                                        </Text>
-                                    )}
-                                    {typeof journal.snapshot.effectiveFrom ===
-                                        'string' && (
-                                        <Text size='sm'>
-                                            Agreement effective from{' '}
-                                            {formatDateTime(
-                                                journal.snapshot.effectiveFrom,
-                                            )}
-                                        </Text>
-                                    )}
-                                    {journal.collection ? (
-                                        <>
-                                            <Text size='sm'>
-                                                Customer:{' '}
-                                                {journal.collection
-                                                    .customerName ||
-                                                    journal.collection
-                                                        .customerPhone ||
-                                                    'Customer no longer available'}
-                                            </Text>
-                                            {journal.collection
-                                                .customerPhone && (
-                                                <Text size='sm'>
-                                                    Phone:{' '}
-                                                    {
-                                                        journal.collection
-                                                            .customerPhone
-                                                    }
-                                                </Text>
-                                            )}
-                                            <Text size='sm'>
-                                                NAS device:{' '}
-                                                {journal.collection.nasName ||
-                                                    'Not available'}
-                                            </Text>
-                                            {(journal.collection.serviceLabel ||
-                                                journal.collection
-                                                    .serviceUsername) && (
-                                                <Text size='sm'>
-                                                    Service account:{' '}
-                                                    {journal.collection
-                                                        .serviceLabel ||
-                                                        journal.collection
-                                                            .serviceUsername}
-                                                    {journal.collection
-                                                        .serviceLabel &&
-                                                    journal.collection
-                                                        .serviceUsername
-                                                        ? ` (${journal.collection.serviceUsername})`
-                                                        : ''}
-                                                </Text>
-                                            )}
-                                            <Text size='sm'>
-                                                Provider:{' '}
-                                                {journal.collection.provider}
-                                            </Text>
-                                            <Text size='sm'>
-                                                Payment reference:{' '}
-                                                {journal.collection.reference ||
-                                                    'Not recorded'}
-                                            </Text>
-                                            <Text size='xs' c='dimmed'>
-                                                Customer and assignment details
-                                                reflect current records. The
-                                                collection amount and commission
-                                                rate above are the historical
-                                                snapshot.
-                                            </Text>
-                                        </>
-                                    ) : (
-                                        <Alert color='gray'>
-                                            Source collection details are no
-                                            longer available. Historical
-                                            commission details are retained
-                                            above.
-                                        </Alert>
-                                    )}
-                                </>
-                            )}
-                            {journal.withdrawalId && (
-                                <>
-                                    <Title order={5}>Withdrawal</Title>
-                                    {journal.withdrawal ? (
-                                        <>
-                                            <Text size='sm'>
-                                                Requested{' '}
-                                                {formatDateTime(
-                                                    journal.withdrawal
-                                                        .createdAt,
-                                                )}
-                                            </Text>
-                                            <Text size='sm'>
-                                                Amount:{' '}
-                                                {accountingMoney(
-                                                    journal.withdrawal.amount,
-                                                    journal.withdrawal.currency,
-                                                )}
-                                            </Text>
-                                            <Text size='sm' tt='capitalize'>
-                                                Current status:{' '}
-                                                {journal.withdrawal.status}
-                                            </Text>
-                                            {journal.withdrawal.reference && (
-                                                <Text size='sm'>
-                                                    Payout reference:{' '}
-                                                    {
-                                                        journal.withdrawal
-                                                            .reference
-                                                    }
-                                                </Text>
-                                            )}
-                                        </>
-                                    ) : (
-                                        <Text size='sm' c='dimmed'>
-                                            Withdrawal details are no longer
-                                            available.
-                                        </Text>
-                                    )}
-                                    <Button
-                                        variant='light'
-                                        onClick={() => {
-                                            setAuditId(journal.withdrawalId);
-                                            setJournal(null);
-                                        }}
-                                    >
-                                        View withdrawal audit
-                                    </Button>
-                                </>
-                            )}
-                            {(
-                                [
-                                    'note',
-                                    'reason',
-                                    'reference',
-                                    'evidence',
-                                ] as const
-                            ).map((field) =>
-                                typeof journal.snapshot[field] === 'string' &&
-                                journal.snapshot[field] ? (
-                                    <Text
-                                        key={field}
-                                        size='sm'
-                                        style={{
-                                            whiteSpace: 'pre-wrap',
-                                            overflowWrap: 'anywhere',
-                                        }}
-                                    >
-                                        {field === 'reference'
-                                            ? 'Movement reference'
-                                            : field.charAt(0).toUpperCase() +
-                                              field.slice(1)}
-                                        : {journal.snapshot[field]}
-                                    </Text>
-                                ) : null,
-                            )}
-                        </Stack>
-                    </Modal>
-                )}
                 <Modal
                     opened={statusModal}
                     onClose={() => !statusBusy && setStatusModal(false)}
-                    title={active ? 'Archive affiliate' : 'Reactivate affiliate'}
+                    title={
+                        <Group gap='sm' wrap='nowrap'>
+                            <ThemeIcon
+                                size={38}
+                                radius='md'
+                                variant='light'
+                                color={active ? 'orange' : 'blue'}
+                            >
+                                {active ? (
+                                    <MdArchive size={22} aria-hidden />
+                                ) : (
+                                    <MdUnarchive size={22} aria-hidden />
+                                )}
+                            </ThemeIcon>
+                            <Stack gap={2}>
+                                <Text fw={600}>
+                                    {active
+                                        ? 'Archive affiliate'
+                                        : 'Reactivate affiliate'}
+                                </Text>
+                                <Text size='xs' c='dimmed'>
+                                    {active
+                                        ? 'Pause new accounting activity, keep existing records'
+                                        : 'Resume activity without changing past earnings'}
+                                </Text>
+                            </Stack>
+                        </Group>
+                    }
+                    size='lg'
                     closeOnClickOutside={!statusBusy}
                     closeOnEscape={!statusBusy}
                 >
@@ -1253,13 +960,69 @@ export function AffiliateAccountingDetail({
                                 {statusError}
                             </Alert>
                         )}
-                        <Text>
-                            {active
-                                ? 'Stops new commission accrual and new withdrawal requests. Existing earnings, reservations and audit history are retained. Existing withdrawal decisions can still be processed.'
-                                : 'Restores new accrual under applicable agreements and new withdrawal requests. No historical earnings are recalculated.'}
-                        </Text>
+                        <Card withBorder radius='md' padding='md'>
+                            <Group
+                                justify='space-between'
+                                gap='sm'
+                                align='flex-start'
+                            >
+                                <Stack gap={3} miw={0}>
+                                    <Text
+                                        fw={600}
+                                        style={{ overflowWrap: 'anywhere' }}
+                                    >
+                                        {data?.affiliate.name}
+                                    </Text>
+                                    {data?.email && (
+                                        <Text
+                                            size='sm'
+                                            c='dimmed'
+                                            style={{ overflowWrap: 'anywhere' }}
+                                        >
+                                            {data.email}
+                                        </Text>
+                                    )}
+                                </Stack>
+                                <Badge
+                                    variant='light'
+                                    color={active ? 'green' : 'gray'}
+                                >
+                                    {active ? 'Active' : 'Archived'}
+                                </Badge>
+                            </Group>
+                        </Card>
+                        <SimpleGrid
+                            cols={{ base: 1, xs: 2 }}
+                            spacing='lg'
+                            py='xs'
+                        >
+                            <Stack gap={4}>
+                                <Text size='sm' fw={600}>
+                                    {active
+                                        ? 'New activity stops'
+                                        : 'New activity resumes'}
+                                </Text>
+                                <Text size='sm' c='dimmed'>
+                                    {active
+                                        ? 'New commission accrual and withdrawal requests are stopped for this affiliate.'
+                                        : 'New commission accrual and withdrawal requests resume under applicable agreements.'}
+                                </Text>
+                            </Stack>
+                            <Stack gap={4}>
+                                <Text size='sm' fw={600}>
+                                    {active
+                                        ? 'Existing records stay'
+                                        : 'Past earnings stay unchanged'}
+                                </Text>
+                                <Text size='sm' c='dimmed'>
+                                    {active
+                                        ? 'Earnings, reserved funds and audit history are retained. Existing withdrawals can still be processed.'
+                                        : 'Historical earnings are not recalculated. Separate portal access revocations remain in effect.'}
+                                </Text>
+                            </Stack>
+                        </SimpleGrid>
                         <Checkbox
-                            pb='xs'
+                            className={classes.approvalConfirmation}
                             label='I confirm this affiliate status change.'
                             checked={statusConfirmed}
                             onChange={(event) =>
@@ -1267,7 +1030,11 @@ export function AffiliateAccountingDetail({
                             }
                             disabled={statusBusy}
                         />
-                        <Group justify='flex-end'>
+                        <Divider />
+                        <Group
+                            justify='flex-end'
+                            className={classes.approvalActions}
+                        >
                             <Button
                                 variant='default'
                                 disabled={statusBusy}
@@ -1279,8 +1046,11 @@ export function AffiliateAccountingDetail({
                                 onClick={() => void changeStatus()}
                                 disabled={!statusConfirmed}
                                 loading={statusBusy}
+                                color={active ? 'orange' : 'blue'}
                             >
-                                {active ? 'Archive affiliate' : 'Reactivate affiliate'}
+                                {active
+                                    ? 'Archive affiliate'
+                                    : 'Reactivate affiliate'}
                             </Button>
                         </Group>
                     </Stack>

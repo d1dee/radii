@@ -42,6 +42,7 @@ export function ExpandableTableRow({
     actions,
     onToggle,
     expanded,
+    showDetailsControl = true,
 }: {
     id: string;
     title: string;
@@ -51,6 +52,7 @@ export function ExpandableTableRow({
     actions?: ReactNode;
     onToggle?: (opened: boolean) => void;
     expanded?: boolean;
+    showDetailsControl?: boolean;
 }) {
     const [localOpened, setOpened] = useState(false);
     const opened = expanded ?? localOpened;
@@ -64,9 +66,22 @@ export function ExpandableTableRow({
                 className='statement-row'
                 data-expanded={opened || undefined}
                 onClick={toggle}
+                tabIndex={showDetailsControl ? undefined : 0}
+                aria-expanded={showDetailsControl ? undefined : opened}
+                aria-controls={showDetailsControl ? undefined : `${id}-details`}
+                onKeyDown={(event) => {
+                    if (
+                        !showDetailsControl &&
+                        event.target === event.currentTarget &&
+                        (event.key === 'Enter' || event.key === ' ')
+                    ) {
+                        event.preventDefault();
+                        toggle();
+                    }
+                }}
             >
                 {children}
-                <Table.Td>
+                {showDetailsControl && <Table.Td>
                     <Button
                         size='xs'
                         variant='subtle'
@@ -81,7 +96,7 @@ export function ExpandableTableRow({
                     >
                         {opened ? 'Hide details' : 'View details'}
                     </Button>
-                </Table.Td>
+                </Table.Td>}
                 {actions}
             </Table.Tr>
             {opened && (

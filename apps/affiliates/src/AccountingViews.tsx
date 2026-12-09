@@ -1,4 +1,5 @@
 import {
+    Alert,
     Badge,
     Box,
     Button,
@@ -17,6 +18,7 @@ import { Fragment, useEffect, useState } from 'react';
 import {
     MdAccountBalance,
     MdCheckCircle,
+    MdDescription,
     MdExpandLess,
     MdExpandMore,
     MdPhoneAndroid,
@@ -31,9 +33,19 @@ import { ExpandableTableRow, RecordFields } from './RecordDetails';
 import { WithdrawalAuditContent, type AuditEvent } from './WithdrawalAudit';
 
 export const dateTime = (value: string) =>
-    new Date(value).toLocaleString(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
+    new Date(value).toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    });
+export const monthPeriod = (value: string) =>
+    new Date(`${value}-01T00:00:00Z`).toLocaleDateString('en-GB', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
     });
 export const statusColor = (status: string) =>
     status === 'paid' || status === 'verified'
@@ -297,13 +309,27 @@ export function PayoutProfileView({
     );
 }
 
-export function BalanceSummary({ balances }: { balances: Balance[] }) {
+export function BalanceSummary({
+    balances,
+    payoutUnverified = false,
+}: {
+    balances: Balance[];
+    payoutUnverified?: boolean;
+}) {
     if (!balances.length)
         return (
             <Paper withBorder p='md'>
-                <Title order={3} size='h4'>
-                    No commissions recorded yet
-                </Title>
+                <Stack gap='sm'>
+                    <Title order={3} size='h4'>
+                        No commissions recorded yet
+                    </Title>
+                    {payoutUnverified && (
+                        <Alert color='orange' role='note'>
+                            Your operator must verify your payout destination
+                            before new withdrawals.
+                        </Alert>
+                    )}
+                </Stack>
             </Paper>
         );
     return (
@@ -606,6 +632,48 @@ export function AgreementsView({
     data: Page<AgreementRow>;
     paging: Paging;
 }) {
+    if (!data.total) {
+        return (
+            <section
+                className='portal-access-stage'
+                aria-labelledby='agreements-empty-title'
+            >
+                <Stack
+                    className='portal-access-panel'
+                    gap='xl'
+                    align='flex-start'
+                >
+                    <ThemeIcon
+                        size={64}
+                        radius='xl'
+                        color='red'
+                        variant='light'
+                    >
+                        <MdDescription size={30} aria-hidden />
+                    </ThemeIcon>
+                    <Stack gap='sm'>
+                        <Title order={2} id='agreements-empty-title' c='red'>
+                            No commission agreements available
+                        </Title>
+                        <Text c='dimmed' size='sm'>
+                            There are no commission agreements for your account
+                            yet. Contact your admin to set up your commission
+                            rates.
+                        </Text>
+                    </Stack>
+                    <Button
+                        component='a'
+                        href='#overview'
+                        size='md'
+                        variant='outline'
+                        color='gray'
+                    >
+                        Back to overview
+                    </Button>
+                </Stack>
+            </section>
+        );
+    }
     return (
         <Stack>
             <LedgerTable

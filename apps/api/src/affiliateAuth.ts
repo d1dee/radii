@@ -1,6 +1,6 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getAuthoritativeSessionFromCtx } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins';
 import { db } from './db';
 import { affiliateAccount, affiliateSession, affiliateUser, affiliateVerification } from './db/schema/affiliate-portal';
@@ -18,7 +18,7 @@ export const affiliateAuth = betterAuth({
         otpLength: 6, expiresIn: 300, allowedAttempts: 5, storeOTP: 'hashed',
         sendVerificationOTP: async input => { void sendAffiliateOtpEmail(input); },
     })],
-    rateLimit: { enabled: true, customRules: { '/sign-in/email': { window: 60, max: 5 }, '/sign-up/email': { window: 60, max: 3 } } },
+    rateLimit: { enabled: true, customRules: { '/sign-in/email': { window: 60, max: 5 }, '/sign-up/email': { window: 60, max: 3 }, '/revoke-session': { window: 60, max: 5 }, '/revoke-other-sessions': { window: 60, max: 5 } } },
     advanced: { cookiePrefix: 'radii-affiliate' },
     hooks: { before: createAuthMiddleware(async ctx => {
         // Do not expose passwordless OTP sign-in or identity-changing/deletion
@@ -33,6 +33,23 @@ export const affiliateAuth = betterAuth({
         }
         if (ctx.path === '/email-otp/send-verification-otp' && body.type !== 'email-verification' && body.type !== 'forget-password') {
             throw new APIError('BAD_REQUEST', { message: 'Password sign-in is required' });
+        }
+        if (ctx.path === '/list-sessions') {
+            // Only listing bypasses freshness; authentication is still required.
+            return { context: { context: { sessionConfig: { ...ctx.context.sessionConfig, freshAge: 0 } } } };
+        }
+        if (ctx.path === '/revoke-session' || ctx.path === '/revoke-other-sessions') {
+            const session = await getAuthoritativeSessionFromCtx(ctx);
+            if (!session) throw new APIError('UNAUTHORIZED', { message: 'Sign in again to manage sessions' });
+            const password = body.password;
+            if (typeof password !== 'string' || !password || password.length > 128) {
+                throw new APIError('BAD_REQUEST', { code: 'INVALID_PASSWORD', message: 'Enter your current password' });
+            }
+            const accounts = await ctx.context.internalAdapter.findAccounts(session.user.id);
+            const credential = accounts.find(account => account.providerId === 'credential');
+            if (!credential?.password || !await ctx.context.password.verify({ hash: credential.password, password })) {
+                throw new APIError('BAD_REQUEST', { code: 'INVALID_PASSWORD', message: 'Invalid password' });
+            }
         }
     }) },
 });

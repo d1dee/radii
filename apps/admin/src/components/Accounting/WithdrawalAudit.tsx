@@ -1,17 +1,49 @@
 import {
     Alert,
+    Badge,
     Button,
+    Card,
     Center,
+    Divider,
+    Group,
     Loader,
     Modal,
-    Paper,
+    SimpleGrid,
     Stack,
     Text,
+    ThemeIcon,
+    Timeline,
 } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { MdHistory } from 'react-icons/md';
 import { getWithdrawal, type WithdrawalDetail } from '@/lib/accountingApi';
 import { accountingMoney } from '@/lib/accountingMoney';
 import { formatDateTime } from '@/lib/format';
+import classes from './Accounting.module.css';
+
+function AuditField({
+    label,
+    children,
+}: {
+    label: string;
+    children: ReactNode;
+}) {
+    return (
+        <div>
+            <Text component='dt' size='xs' c='dimmed' mb={3}>
+                {label}
+            </Text>
+            <Text
+                component='dd'
+                size='sm'
+                m={0}
+                className={classes.statementFieldValue}
+            >
+                {children}
+            </Text>
+        </div>
+    );
+}
 
 export function WithdrawalAudit({
     affiliateId,
@@ -47,127 +79,281 @@ export function WithdrawalAudit({
         <Modal
             opened
             onClose={onClose}
-            title='Withdrawal audit history'
+            title={
+                <Group gap='sm' wrap='nowrap'>
+                    <ThemeIcon
+                        size={38}
+                        radius='md'
+                        variant='light'
+                        color='blue'
+                    >
+                        <MdHistory size={22} aria-hidden />
+                    </ThemeIcon>
+                    <Stack gap={2}>
+                        <Text fw={600}>Withdrawal audit history</Text>
+                        <Text size='xs' c='dimmed'>
+                            Reserved destination and recorded request activity
+                        </Text>
+                    </Stack>
+                </Group>
+            }
             size='lg'
         >
-            {error ? (
-                <Alert color='red' role='alert'>
-                    {error}
-                    <Button
-                        variant='subtle'
-                        onClick={() => setRevision((value) => value + 1)}
-                    >
-                        Retry
-                    </Button>
-                </Alert>
-            ) : !data ? (
-                <Center py='xl'>
-                    <Loader />
-                </Center>
-            ) : (
-                <Stack>
-                    <Text fw={600}>
-                        {accountingMoney(
-                            data.withdrawal.amount,
-                            data.withdrawal.currency,
-                        )}
-                    </Text>
-                    <Text size='xs' style={{ overflowWrap: 'anywhere' }}>
-                        Request: {data.withdrawal.id}
-                    </Text>
-                    {data.withdrawal.note && (
-                        <Text size='sm'>{data.withdrawal.note}</Text>
-                    )}
-                    {data.withdrawal.payoutSnapshot && (
-                        <Paper withBorder p='sm'>
-                            <Stack gap='xs'>
-                                <Text fw={600}>
-                                    Reserved payout destination
-                                </Text>
-                                <Text size='sm'>
-                                    Use this immutable destination for this
-                                    request, not a newer payout profile. No
-                                    transfer is initiated here.
-                                </Text>
-                                <Text size='sm'>
-                                    Method:{' '}
-                                    {data.withdrawal.payoutSnapshot.method ===
-                                    'mpesa'
-                                        ? 'M-Pesa'
-                                        : 'Bank'}
-                                </Text>
-                                <Text size='sm'>
-                                    Account holder:{' '}
-                                    {data.withdrawal.payoutSnapshot.accountName}
-                                </Text>
-                                <Text
-                                    size='sm'
-                                    style={{ overflowWrap: 'anywhere' }}
+            <Stack>
+                {error ? (
+                    <Alert color='red' role='alert'>
+                        {error}
+                        <Button
+                            variant='subtle'
+                            onClick={() => setRevision((value) => value + 1)}
+                        >
+                            Retry
+                        </Button>
+                    </Alert>
+                ) : !data ? (
+                    <Stack align='center' gap='sm' py='xl' role='status'>
+                        <Center>
+                            <Loader />
+                        </Center>
+                        <Text size='sm' c='dimmed'>
+                            Loading withdrawal history
+                        </Text>
+                    </Stack>
+                ) : (
+                    <Stack>
+                        <Card withBorder radius='md' padding='md'>
+                            <Stack gap='md'>
+                                <Group
+                                    justify='space-between'
+                                    align='flex-start'
                                 >
-                                    Destination:{' '}
-                                    {data.withdrawal.payoutSnapshot.destination}
-                                </Text>
-                                <Text
-                                    size='xs'
-                                    style={{ overflowWrap: 'anywhere' }}
+                                    <Stack gap={3} miw={0}>
+                                        <Text size='xs' c='dimmed'>
+                                            Requested amount
+                                        </Text>
+                                        <Text
+                                            size='xl'
+                                            fw={600}
+                                            className={classes.statementAmount}
+                                        >
+                                            {accountingMoney(
+                                                data.withdrawal.amount,
+                                                data.withdrawal.currency,
+                                            )}
+                                        </Text>
+                                    </Stack>
+                                    <Badge variant='light' tt='capitalize'>
+                                        {data.withdrawal.status}
+                                    </Badge>
+                                </Group>
+                                <Divider />
+                                <SimpleGrid
+                                    component='dl'
+                                    cols={{ base: 1, sm: 2 }}
+                                    spacing='md'
+                                    m={0}
                                 >
-                                    Version:{' '}
-                                    {data.withdrawal.payoutSnapshot.profileId}
-                                </Text>
-                                <Text size='xs'>
-                                    Verified{' '}
-                                    {formatDateTime(
-                                        data.withdrawal.payoutSnapshot
-                                            .verifiedAt,
-                                    )}{' '}
-                                    by{' '}
-                                    {data.withdrawal.payoutSnapshot.verifiedBy}
-                                </Text>
+                                    <AuditField label='Request ID'>
+                                        {data.withdrawal.id}
+                                    </AuditField>
+                                    <AuditField label='Affiliate ID'>
+                                        {data.withdrawal.affiliateId}
+                                    </AuditField>
+                                    <AuditField label='Created'>
+                                        {formatDateTime(
+                                            data.withdrawal.createdAt,
+                                        )}
+                                    </AuditField>
+                                    <AuditField label='Last updated'>
+                                        {formatDateTime(
+                                            data.withdrawal.updatedAt,
+                                        )}
+                                    </AuditField>
+                                    <AuditField label='Idempotency key'>
+                                        {data.withdrawal.idempotencyKey}
+                                    </AuditField>
+                                    {data.withdrawal.reference && (
+                                        <AuditField label='Payment reference'>
+                                            {data.withdrawal.reference}
+                                        </AuditField>
+                                    )}
+                                </SimpleGrid>
+                                {data.withdrawal.note && (
+                                    <Stack component='dl' gap='md' m={0}>
+                                        <AuditField label='Request note'>
+                                            {data.withdrawal.note}
+                                        </AuditField>
+                                    </Stack>
+                                )}
+                                {data.withdrawal.evidence && (
+                                    <Stack component='dl' gap='md' m={0}>
+                                        <AuditField label='Payment evidence'>
+                                            {data.withdrawal.evidence}
+                                        </AuditField>
+                                    </Stack>
+                                )}
                             </Stack>
-                        </Paper>
-                    )}
-                    {data.events.length === 0 && (
-                        <Text c='dimmed'>No audit events returned.</Text>
-                    )}
-                    {data.events.map((event) => (
-                        <Paper withBorder p='sm' key={event.id}>
-                            <Text fw={600}>
-                                {event.status} ·{' '}
-                                {formatDateTime(event.createdAt)}
-                            </Text>
-                            {event.actorAdminId && (
-                                <Text size='xs'>
-                                    Admin: {event.actorAdminId}
+                        </Card>
+                        {data.withdrawal.payoutSnapshot && (
+                            <Card withBorder radius='md' padding='md'>
+                                <Stack gap='md'>
+                                    <Stack gap={3}>
+                                        <Text size='sm' fw={600}>
+                                            Reserved payout destination
+                                        </Text>
+                                        <Text size='xs' c='dimmed'>
+                                            Immutable details saved for this
+                                            request, not the current payout
+                                            profile. No transfer is initiated
+                                            here.
+                                        </Text>
+                                    </Stack>
+                                    <SimpleGrid
+                                        component='dl'
+                                        cols={{ base: 1, sm: 2 }}
+                                        spacing='md'
+                                        m={0}
+                                    >
+                                        <AuditField label='Method'>
+                                            {data.withdrawal.payoutSnapshot
+                                                .method === 'mpesa'
+                                                ? 'M-Pesa'
+                                                : 'Bank'}
+                                        </AuditField>
+                                        <AuditField label='Account holder'>
+                                            {
+                                                data.withdrawal.payoutSnapshot
+                                                    .accountName
+                                            }
+                                        </AuditField>
+                                        <AuditField label='Destination'>
+                                            {
+                                                data.withdrawal.payoutSnapshot
+                                                    .destination
+                                            }
+                                        </AuditField>
+                                        <AuditField label='Profile version ID'>
+                                            {
+                                                data.withdrawal.payoutSnapshot
+                                                    .profileId
+                                            }
+                                        </AuditField>
+                                        <AuditField label='Verified'>
+                                            {formatDateTime(
+                                                data.withdrawal.payoutSnapshot
+                                                    .verifiedAt,
+                                            )}
+                                        </AuditField>
+                                        <AuditField label='Verified by admin ID'>
+                                            {
+                                                data.withdrawal.payoutSnapshot
+                                                    .verifiedBy
+                                            }
+                                        </AuditField>
+                                    </SimpleGrid>
+                                </Stack>
+                            </Card>
+                        )}
+                        <Stack gap='md'>
+                            <Group justify='space-between'>
+                                <Text size='sm' fw={600}>
+                                    Audit events
                                 </Text>
-                            )}
-                            {event.actorAffiliateUserId && (
-                                <Text size='xs'>
-                                    Affiliate identity: {event.actorAffiliateUserId}
+                                <Text size='xs' c='dimmed'>
+                                    Oldest first
                                 </Text>
+                            </Group>
+                            {data.events.length === 0 ? (
+                                <Card withBorder radius='md' padding='lg'>
+                                    <Text size='sm' c='dimmed' ta='center'>
+                                        No audit events returned.
+                                    </Text>
+                                </Card>
+                            ) : (
+                                <Timeline bulletSize={12} lineWidth={2}>
+                                    {[...data.events]
+                                        .sort(
+                                            (a, b) =>
+                                                Date.parse(a.createdAt) -
+                                                Date.parse(b.createdAt),
+                                        )
+                                        .map((event) => (
+                                            <Timeline.Item
+                                                key={event.id}
+                                                title={
+                                                    <Group
+                                                        justify='space-between'
+                                                        gap='xs'
+                                                    >
+                                                        <Text
+                                                            size='sm'
+                                                            fw={600}
+                                                            tt='capitalize'
+                                                        >
+                                                            {event.status}
+                                                        </Text>
+                                                        <Text
+                                                            size='xs'
+                                                            c='dimmed'
+                                                        >
+                                                            {formatDateTime(
+                                                                event.createdAt,
+                                                            )}
+                                                        </Text>
+                                                    </Group>
+                                                }
+                                            >
+                                                <Stack
+                                                    component='dl'
+                                                    gap='sm'
+                                                    mt='sm'
+                                                    mb='md'
+                                                >
+                                                    <AuditField label='Event ID'>
+                                                        {event.id}
+                                                    </AuditField>
+                                                    {event.actorAdminId && (
+                                                        <AuditField label='Admin ID'>
+                                                            {event.actorAdminId}
+                                                        </AuditField>
+                                                    )}
+                                                    {event.actorAffiliateUserId && (
+                                                        <AuditField label='Affiliate identity ID'>
+                                                            {
+                                                                event.actorAffiliateUserId
+                                                            }
+                                                        </AuditField>
+                                                    )}
+                                                    {event.reason && (
+                                                        <AuditField label='Reason'>
+                                                            {event.reason}
+                                                        </AuditField>
+                                                    )}
+                                                    {event.reference && (
+                                                        <AuditField label='Reference'>
+                                                            {event.reference}
+                                                        </AuditField>
+                                                    )}
+                                                    {event.evidence && (
+                                                        <AuditField label='Evidence'>
+                                                            {event.evidence}
+                                                        </AuditField>
+                                                    )}
+                                                </Stack>
+                                            </Timeline.Item>
+                                        ))}
+                                </Timeline>
                             )}
-                            {event.reason && (
-                                <Text size='sm'>Reason: {event.reason}</Text>
-                            )}
-                            {event.reference && (
-                                <Text size='sm'>
-                                    Reference: {event.reference}
-                                </Text>
-                            )}
-                            {event.evidence && (
-                                <Text
-                                    size='sm'
-                                    style={{
-                                        whiteSpace: 'pre-wrap',
-                                        overflowWrap: 'anywhere',
-                                    }}
-                                >
-                                    Evidence: {event.evidence}
-                                </Text>
-                            )}
-                        </Paper>
-                    ))}
-                </Stack>
-            )}
+                        </Stack>
+                    </Stack>
+                )}
+                <Divider />
+                <Group justify='flex-end' className={classes.approvalActions}>
+                    <Button variant='default' onClick={onClose}>
+                        Close
+                    </Button>
+                </Group>
+            </Stack>
         </Modal>
     );
 }

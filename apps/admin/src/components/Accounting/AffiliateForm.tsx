@@ -1,14 +1,25 @@
 import {
     Alert,
     Button,
+    Card,
+    Divider,
     Group,
     Modal,
+    SimpleGrid,
     Stack,
+    Text,
     Textarea,
     TextInput,
+    ThemeIcon,
 } from '@mantine/core';
 import { useState } from 'react';
-import { createAffiliate, updateAffiliate, type Affiliate } from '@/lib/accountingApi';
+import { MdPersonOutline } from 'react-icons/md';
+import {
+    createAffiliate,
+    updateAffiliate,
+    type Affiliate,
+} from '@/lib/accountingApi';
+import classes from './Accounting.module.css';
 
 export function AffiliateForm({
     affiliate,
@@ -64,7 +75,27 @@ export function AffiliateForm({
         <Modal
             opened
             onClose={() => !busy && onClose()}
-            title={affiliate ? 'Edit affiliate' : 'Create affiliate'}
+            title={
+                <Group gap='sm' wrap='nowrap'>
+                    <ThemeIcon
+                        size={38}
+                        radius='md'
+                        variant='light'
+                        color='blue'
+                    >
+                        <MdPersonOutline size={22} aria-hidden />
+                    </ThemeIcon>
+                    <Stack gap={2}>
+                        <Text fw={600}>
+                            {affiliate ? 'Edit affiliate' : 'Create affiliate'}
+                        </Text>
+                        <Text size='xs' c='dimmed'>
+                            Manage contact details and internal notes
+                        </Text>
+                    </Stack>
+                </Group>
+            }
+            size='lg'
             closeOnClickOutside={!busy}
             closeOnEscape={!busy}
         >
@@ -75,38 +106,61 @@ export function AffiliateForm({
                             {error}
                         </Alert>
                     )}
-                    <TextInput
-                        pb='xs'
-                        label='Affiliate name'
-                        required
-                        maxLength={200}
-                        value={name}
-                        onChange={(event) => setName(event.currentTarget.value)}
-                        disabled={busy}
-                    />
-                    <TextInput
-                        pb='xs'
-                        label='Contact phone'
-                        description='Contact details only. This does not initiate a payout.'
-                        descriptionProps={{ mb: 'xs' }}
-                        maxLength={40}
-                        value={phone}
-                        onChange={(event) =>
-                            setPhone(event.currentTarget.value)
-                        }
-                        disabled={busy}
-                    />
-                    <Textarea
-                        pb='xs'
-                        label='Internal notes'
-                        maxLength={4000}
-                        value={notes}
-                        onChange={(event) =>
-                            setNotes(event.currentTarget.value)
-                        }
-                        disabled={busy}
-                    />
-                    <Group justify='flex-end'>
+                    <Card withBorder radius='md' padding='md'>
+                        <Stack gap='md'>
+                            <Text size='sm' fw={600}>
+                                Contact details
+                            </Text>
+                            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing='md'>
+                                <TextInput
+                                    label='Affiliate name'
+                                    required
+                                    maxLength={200}
+                                    value={name}
+                                    onChange={(event) =>
+                                        setName(event.currentTarget.value)
+                                    }
+                                    disabled={busy}
+                                />
+                                <TextInput
+                                    label='Contact phone'
+                                    type='tel'
+                                    maxLength={40}
+                                    value={phone}
+                                    onChange={(event) =>
+                                        setPhone(event.currentTarget.value)
+                                    }
+                                    disabled={busy}
+                                />
+                            </SimpleGrid>
+                            <Text size='xs' c='dimmed'>
+                                The phone number is for contact only. Changing
+                                it does not change the payout destination or
+                                initiate a payout.
+                            </Text>
+                        </Stack>
+                    </Card>
+                    <Card withBorder radius='md' padding='md'>
+                        <Textarea
+                            label='Internal notes'
+                            description='Optional context for your team.'
+                            descriptionProps={{ mb: 'xs' }}
+                            autosize
+                            minRows={3}
+                            maxRows={8}
+                            maxLength={4000}
+                            value={notes}
+                            onChange={(event) =>
+                                setNotes(event.currentTarget.value)
+                            }
+                            disabled={busy}
+                        />
+                    </Card>
+                    <Divider />
+                    <Group
+                        justify='flex-end'
+                        className={classes.approvalActions}
+                    >
                         <Button
                             variant='default'
                             onClick={onClose}

@@ -32,6 +32,7 @@ export function useAffiliateAccounting(
     paused: boolean,
     earningsPaging: ReportPaging,
     activityPaging: ReportPaging,
+    canManage: boolean,
 ) {
     const [revision, setRevision] = useState(0);
     const [data, setData] = useState<AccountingData | null>(null);
@@ -85,7 +86,9 @@ export function useAffiliateAccounting(
                           controller.signal,
                       )
                     : Promise.resolve(null),
-                readIntent(affiliateId, controller.signal),
+                canManage
+                    ? readIntent(affiliateId, controller.signal)
+                    : Promise.resolve({ intent: null }),
                 tab === 'statement'
                     ? request<Page<EarningsRow>>(
                           `${root}/earnings?page=${earningsPaging.page}&perPage=${earningsPaging.perPage}`,
@@ -163,6 +166,7 @@ export function useAffiliateAccounting(
         earningsPaging.perPage,
         activityPaging.page,
         activityPaging.perPage,
+        canManage,
     ]);
 
     return {

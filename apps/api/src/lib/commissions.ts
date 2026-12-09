@@ -5,7 +5,7 @@ import { adminUser, commissionAffiliates, commissionAgreements, commissionJourna
 
 export type CommissionTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export class CommissionError extends Error {
-    constructor(public status: 400 | 404 | 409, message: string) { super(message); }
+    constructor(public status: 400 | 403 | 404 | 409, message: string) { super(message); }
 }
 
 export function cents(value: string): bigint {

@@ -124,7 +124,11 @@ export async function exportAffiliateAccounting(
             ]),
         },
     ];
-    const filename = `affiliate-accounting-${affiliate.id}`;
+    const affiliateName = affiliate.name
+        .trim()
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '') || 'affiliate';
+    const filename = `affiliate-accounting-${affiliateName}`;
     const contact = [affiliate.phone, email].filter(Boolean).join(' | ');
     if (format === 'excel') {
         const { default: ExcelJS } = await import('exceljs');

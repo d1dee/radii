@@ -1,8 +1,12 @@
+import { hasFieldErrors } from '@radii/shared';
+
 export class PortalError extends Error {
     status: number;
-    constructor(message: string, status = 0) {
+    fieldErrors?: Record<string, string>;
+    constructor(message: string, status = 0, fieldErrors?: Record<string, string>) {
         super(message);
         this.status = status;
+        this.fieldErrors = fieldErrors;
     }
 }
 
@@ -47,12 +51,14 @@ export async function request<T>(
         );
     }
     if (!response.ok || result.success !== true || result.data === undefined) {
+        if (body !== undefined && response.status === 403 && result.message !== 'Invalid password' && typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('affiliate-access-changed'));
+        }
         const message =
             response.status === 401
                 ? 'Your affiliate session has expired. Sign in again. Any saved withdrawal request will keep its original identity.'
                 : response.status === 403
-                  ? typeof result.message === 'string' &&
-                    result.message.startsWith('Password confirmation failed')
+                  ? result.message === 'Invalid password' || result.message === 'Affiliate portal is read-only. Contact your operator to restore access.'
                       ? result.message
                       : 'Access is unavailable. Your membership may be revoked, your affiliate record archived, or your email unverified. Contact your operator.'
                   : response.status === 404
@@ -61,7 +67,7 @@ export async function request<T>(
                         result.message !== 'Unauthorized'
                       ? result.message
                       : 'The request could not be completed. Refresh and retry.';
-        throw new PortalError(message, response.status);
+        throw new PortalError(message, response.status, hasFieldErrors(result.data) ? result.data.fieldErrors : undefined);
     }
     return result.data as T;
 }
@@ -72,7 +78,16 @@ export type Page<T> = {
     page: number;
     perPage: number;
 };
-export type Membership = { affiliateId: string; name: string; tenantName: string };
+export type Membership = {
+    affiliateId: string;
+    name: string;
+    tenantName: string;
+    membershipStatus: 'active' | 'revoked';
+    affiliateStatus: 'active' | 'archived';
+};
+export function canManageAffiliate(membership: Membership) {
+    return membership.membershipStatus === 'active' && membership.affiliateStatus === 'active';
+}
 export type Balance = {
     currency: string;
     available: string;

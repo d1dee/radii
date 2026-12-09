@@ -181,12 +181,6 @@ body {
     max-width: 520px;
     margin: auto;
 }
-.portal-access-title {
-    font-size: clamp(28px, 4vw, 36px);
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.8px;
-}
 .portal-access-details {
     width: 100%;
     border-left: 3px solid var(--portal-rule);
@@ -425,6 +419,62 @@ body {
     font-size: var(--mantine-font-size-md);
     font-weight: 600;
 }
+.withdrawal-header {
+    padding-bottom: var(--mantine-spacing-xs);
+}
+.withdrawal-funds {
+    padding: var(--mantine-spacing-md);
+    border: 1px solid var(--portal-rule);
+    border-radius: var(--mantine-radius-md);
+    background: var(--portal-table-header);
+}
+.withdrawal-balance {
+    text-align: right;
+    min-width: 0;
+}
+.withdrawal-amount-fields {
+    display: grid;
+    grid-template-columns: minmax(100px, 1fr) minmax(0, 2.5fr);
+    align-items: start;
+    gap: var(--mantine-spacing-sm);
+}
+.withdrawal-amount-fields > * {
+    min-width: 0;
+}
+.withdrawal-amount-fields input {
+    min-height: 44px;
+}
+.withdrawal-form .withdrawal-amount-input {
+    font-size: var(--mantine-font-size-lg);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.withdrawal-security,
+.withdrawal-footer {
+    border-top: 1px solid var(--portal-rule);
+    padding-top: var(--mantine-spacing-md);
+}
+.withdrawal-form .mantine-Checkbox-label {
+    line-height: var(--mantine-line-height-sm);
+}
+.withdrawal-footer button,
+.withdrawal-recovery-actions button {
+    min-height: 44px;
+}
+@media (max-width: 36em) {
+    .withdrawal-footer {
+        flex-wrap: nowrap;
+    }
+    .withdrawal-footer button {
+        flex: 1;
+        min-width: 0;
+        padding-inline: var(--mantine-spacing-xs);
+    }
+    .withdrawal-recovery-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}
 .audit-item {
     border-left: 2px solid var(--portal-rule);
     padding-left: 16px;
@@ -537,6 +587,11 @@ body {
     }
     .ledger-controls input {
         min-height: 44px;
+    }
+}
+@media (max-width: 1000px) {
+    .overview-destination {
+        order: -1;
     }
 }
 @media (min-width: 601px) and (max-width: 1000px) {

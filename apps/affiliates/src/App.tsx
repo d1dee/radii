@@ -13,7 +13,12 @@ import {
 } from '@mantine/core';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { MdLockOutline, MdRefresh, MdWifiOff } from 'react-icons/md';
-import { PortalError, request, type Membership } from './api';
+import {
+    canManageAffiliate,
+    PortalError,
+    request,
+    type Membership,
+} from './api';
 import { authClient } from './auth';
 import { AuthPage } from './AuthPage';
 import { PageLayout } from './components/PageLayout';
@@ -160,15 +165,10 @@ export default function App() {
                             <MdWifiOff size={30} aria-hidden />
                         </ThemeIcon>
                         <Stack gap='sm' role='alert'>
-                            <Title
-                                order={1}
-                                id='session-error-title'
-                                className='portal-access-title'
-                                c='red'
-                            >
+                            <Title order={1} id='session-error-title' c='red'>
                                 Unable to check your session
                             </Title>
-                            <Text c='dimmed' size='lg'>
+                            <Text c='dimmed' size='sm'>
                                 Your account information has not been loaded. We
                                 will automatically retry in a few seconds. Check
                                 your connection, or sign in to continue.
@@ -249,7 +249,6 @@ function Memberships({
     useEffect(() => {
         const controller = new AbortController();
         setChecking(true);
-        onReady(false);
         request<{ items: Membership[] }>(
             '/memberships',
             undefined,
@@ -267,7 +266,8 @@ function Memberships({
                 );
             })
             .catch((err) => {
-                if (!controller.signal.aborted)
+                if (!controller.signal.aborted) {
+                    onReady(false);
                     setError(
                         err instanceof PortalError
                             ? err
@@ -275,6 +275,7 @@ function Memberships({
                                   'Cannot check your access. Please try again.',
                               ),
                     );
+                }
             })
             .finally(() => {
                 if (!controller.signal.aborted) setChecking(false);
@@ -282,13 +283,25 @@ function Memberships({
         return () => controller.abort();
     }, [revision, onReady]);
     useEffect(() => {
-        if (checking || loggingOut || (!error && memberships?.length !== 0))
-            return;
+        if (checking || loggingOut) return;
         const timeout = window.setTimeout(() => {
             setRevision((value) => value + 1);
         }, 10000);
         return () => window.clearTimeout(timeout);
     }, [checking, loggingOut, error, memberships]);
+    useEffect(() => {
+        const refresh = () => {
+            if (!document.hidden) setRevision((value) => value + 1);
+        };
+        window.addEventListener('focus', refresh);
+        window.addEventListener('affiliate-access-changed', refresh);
+        document.addEventListener('visibilitychange', refresh);
+        return () => {
+            window.removeEventListener('focus', refresh);
+            window.removeEventListener('affiliate-access-changed', refresh);
+            document.removeEventListener('visibilitychange', refresh);
+        };
+    }, []);
     if (error || memberships?.length === 0) {
         const accessRestricted =
             !error || error.status === 403 || error.status === 404;
@@ -315,16 +328,12 @@ function Memberships({
                         )}
                     </ThemeIcon>
                     <Stack gap='sm' role='status' aria-live='polite'>
-                        <Title
-                            order={1}
-                            id='access-title'
-                            className='portal-access-title'
-                        >
+                        <Title order={1} id='access-title'>
                             {accessRestricted
                                 ? 'Admin authorization required'
                                 : 'Unable to check your access'}
                         </Title>
-                        <Text c='dimmed' size='lg'>
+                        <Text c='dimmed' size='sm'>
                             {accessRestricted
                                 ? 'Your affiliate portal is not available yet. Contact your admin to authorize access for your account.'
                                 : error?.message}
@@ -383,45 +392,70 @@ function Memberships({
                 <Loader aria-label='Checking approved memberships' />
             </div>
         );
-    if (view === 'security')
-        return (
-            <PageLayout header={null}>
-                <Suspense
-                    fallback={<Loader aria-label='Loading account security' />}
-                >
-                    <AccountSecurity />
-                </Suspense>
-            </PageLayout>
-        );
     const membership = memberships.find(
         (item) => item.affiliateId === selected,
     );
+    const restricted = (
+        view === 'security' ? memberships : membership ? [membership] : []
+    ).filter((item) => !canManageAffiliate(item));
     return (
         <Stack gap='md' className='portal-memberships'>
-            {memberships.length > 1 && (
-                <Select
-                    pb='xs'
-                    label='Affiliate membership'
-                    data={memberships.map((item) => ({
-                        value: item.affiliateId,
-                        label: `${item.name} (${item.tenantName})`,
-                    }))}
-                    value={selected}
-                    allowDeselect={false}
-                    onChange={setSelected}
-                />
-            )}
-            {membership && (
-                <Suspense
-                    fallback={<Loader aria-label='Loading accounting views' />}
+            {restricted.map((item) => (
+                <Alert
+                    key={item.affiliateId}
+                    color='orange'
+                    role='alert'
+                    title='Affiliate portal is read-only'
                 >
-                    <Dashboard
-                        key={`${membership.affiliateId}:${view}`}
-                        userId={userId}
-                        membership={membership}
-                        tab={view}
-                    />
-                </Suspense>
+                    {item.name} ({item.tenantName}):{' '}
+                    {item.membershipStatus === 'revoked'
+                        ? 'Your admin has revoked action access.'
+                        : 'Your admin has archived this affiliate account.'}{' '}
+                    You can still view your records, but payout changes and all
+                    withdrawal actions are disabled. Contact your admin to
+                    restore access.
+                </Alert>
+            ))}
+            {view === 'security' ? (
+                <PageLayout header={null}>
+                    <Suspense
+                        fallback={
+                            <Loader aria-label='Loading account security' />
+                        }
+                    >
+                        <AccountSecurity />
+                    </Suspense>
+                </PageLayout>
+            ) : (
+                <>
+                    {memberships.length > 1 && (
+                        <Select
+                            pb='xs'
+                            label='Affiliate membership'
+                            data={memberships.map((item) => ({
+                                value: item.affiliateId,
+                                label: `${item.name} (${item.tenantName})`,
+                            }))}
+                            value={selected}
+                            allowDeselect={false}
+                            onChange={setSelected}
+                        />
+                    )}
+                    {membership && (
+                        <Suspense
+                            fallback={
+                                <Loader aria-label='Loading accounting views' />
+                            }
+                        >
+                            <Dashboard
+                                key={`${membership.affiliateId}:${view}:${membership.membershipStatus}:${membership.affiliateStatus}`}
+                                userId={userId}
+                                membership={membership}
+                                tab={view}
+                            />
+                        </Suspense>
+                    )}
+                </>
             )}
         </Stack>
     );

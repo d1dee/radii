@@ -1,20 +1,62 @@
-import { Group, Pagination, Stack, Table, Text } from '@mantine/core';
+import {
+    Card,
+    Group,
+    Pagination,
+    Stack,
+    Table,
+    Text,
+    ThemeIcon,
+    Title,
+} from '@mantine/core';
 import type { ReactNode } from 'react';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import classes from './Accounting.module.css';
 import { TablePagination } from '@/components/TablePagination';
 import type { PageSize } from '@/lib/pagination';
 
+export function AccountingEmptyState({
+    icon,
+    title,
+    description,
+    children,
+}: {
+    icon: ReactNode;
+    title: string;
+    description: string;
+    children?: ReactNode;
+}) {
+    return (
+        <Card withBorder radius='md' py='xl' px='lg'>
+            <Stack align='center' gap='md' py='md' ta='center'>
+                <ThemeIcon size={52} radius='md' variant='light' color='gray'>
+                    {icon}
+                </ThemeIcon>
+                <Stack gap={6} maw={360}>
+                    <Title order={4}>{title}</Title>
+                    <Text size='sm' c='dimmed'>
+                        {description}
+                    </Text>
+                </Stack>
+                {children}
+            </Stack>
+        </Card>
+    );
+}
+
 export function AccountingRow({
     children,
     onOpen,
     label,
     selected = false,
+    expanded,
+    detailsId,
 }: {
     children: ReactNode;
     onOpen: () => void;
     label: string;
     selected?: boolean;
+    expanded?: boolean;
+    detailsId?: string;
 }) {
     return (
         <Table.Tr
@@ -22,6 +64,8 @@ export function AccountingRow({
             tabIndex={0}
             aria-label={label}
             aria-selected={selected}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
             onClick={(event) => {
                 if (
                     (event.target as HTMLElement).closest(
@@ -54,24 +98,30 @@ export function AccountingTable({
     label,
     pageSize = 10,
     onPageSize,
+    tableClassName,
 }: {
     headers: string[];
     children: ReactNode;
     total: number;
     page: number;
     onPage: (page: number) => void;
-    empty: string;
+    empty: ReactNode;
     label: string;
     pageSize?: PageSize;
     onPageSize?: (size: PageSize) => void;
+    tableClassName?: string;
 }) {
     const perPage = pageSize === 'all' ? total : pageSize;
     return (
         <Stack gap='sm'>
             {total === 0 ? (
-                <Text c='dimmed' py='lg'>
-                    {empty}
-                </Text>
+                typeof empty === 'string' ? (
+                    <Text c='dimmed' py='lg'>
+                        {empty}
+                    </Text>
+                ) : (
+                    empty
+                )
             ) : (
                 <>
                     <PageTableScrollContainer
@@ -81,7 +131,7 @@ export function AccountingTable({
                     >
                         <Table
                             stickyHeader
-                            className={classes.table}
+                            className={`${classes.table} ${tableClassName ?? ''}`}
                             withRowBorders
                             highlightOnHover
                             style={{ width: '100%', minWidth: '100%' }}

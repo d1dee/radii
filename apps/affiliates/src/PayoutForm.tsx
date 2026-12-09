@@ -9,8 +9,9 @@ import {
     TextInput,
 } from '@mantine/core';
 import { PhoneNumberInput } from '@radii/ui';
+import { affiliatePayoutSchema } from '@radii/shared';
 import { useState } from 'react';
-import { request } from './api';
+import { PortalError, request } from './api';
 
 export function PayoutForm({
     affiliateId,
@@ -24,33 +25,42 @@ export function PayoutForm({
     const [method, setMethod] = useState<string | null>('mpesa');
     const [accountName, setAccountName] = useState('');
     const [destination, setDestination] = useState('');
+    const [bankName, setBankName] = useState('');
+    const [accountNumber, setAccountNumber] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+    function clearFieldError(field: string) {
+        setFieldErrors((errors) => ({ ...errors, [field]: '' }));
+    }
     async function submit(event: React.FormEvent) {
         event.preventDefault();
         if (busy) return;
-        if (
-            !method ||
-            !accountName.trim() ||
-            !destination.trim() ||
-            !password
-        ) {
-            setError('Complete all payout details and confirm your password.');
+        setError('');
+        const input = method === 'bank'
+            ? { method, accountName, bankName, accountNumber, password }
+            : { method, accountName, destination, password };
+        const parsed = affiliatePayoutSchema.safeParse(input);
+        if (!parsed.success) {
+            const errors: Record<string, string> = {};
+            for (const issue of parsed.error.issues) {
+                const field = String(issue.path[0]);
+                if (!errors[field]) errors[field] = issue.message;
+            }
+            if (errors.method) errors.method = 'Select a payout method';
+            setFieldErrors(errors);
             return;
         }
         setBusy(true);
-        setError('');
+        setFieldErrors({});
         try {
-            await request(`/${affiliateId}/payout-profile`, {
-                method,
-                accountName: accountName.trim(),
-                destination: destination.trim(),
-                password,
-            });
+            await request(`/${affiliateId}/payout-profile`, input);
             onSaved();
         } catch (err) {
-            setError(
+            if (err instanceof PortalError && err.fieldErrors) {
+                setFieldErrors(err.fieldErrors);
+            } else setError(
                 err instanceof Error
                     ? err.message
                     : 'Payout profile could not be submitted. Refresh before retrying.',
@@ -69,7 +79,7 @@ export function PayoutForm({
             title='Submit payout destination'
             size='lg'
         >
-            <form onSubmit={submit}>
+            <form onSubmit={submit} noValidate>
                 <Stack>
                     <Alert color='orange'>
                         Changes require operator verification before new
@@ -91,9 +101,16 @@ export function PayoutForm({
                         value={method}
                         allowDeselect={false}
                         disabled={busy}
+                        error={fieldErrors.method}
                         onChange={(value) => {
                             setMethod(value);
                             setDestination('');
+                            setBankName('');
+                            setAccountNumber('');
+                            clearFieldError('method');
+                            clearFieldError('destination');
+                            clearFieldError('bankName');
+                            clearFieldError('accountNumber');
                         }}
                     />
                     <TextInput
@@ -103,34 +120,56 @@ export function PayoutForm({
                         maxLength={200}
                         autoComplete='name'
                         value={accountName}
-                        onChange={(event) =>
-                            setAccountName(event.currentTarget.value)
-                        }
+                        error={fieldErrors.accountName}
+                        onChange={(event) => {
+                            setAccountName(event.currentTarget.value);
+                            clearFieldError('accountName');
+                        }}
                         disabled={busy}
                     />
                     {method === 'mpesa' ? (
                         <PhoneNumberInput
                             pb='xs'
                             label='Payout phone number'
+                            description='Enter a Kenyan Safaricom number registered for M-Pesa.'
                             required
                             value={destination}
-                            onChange={(value) => setDestination(value || '')}
+                            error={fieldErrors.destination}
+                            onChange={(value) => {
+                                setDestination(value || '');
+                                clearFieldError('destination');
+                            }}
                             disabled={busy}
                         />
                     ) : (
-                        <TextInput
-                            pb='xs'
-                            label='Bank destination'
-                            description='Include the bank and account details your operator needs to verify the destination.'
-                            required
-                            maxLength={300}
-                            minLength={3}
-                            value={destination}
-                            onChange={(event) =>
-                                setDestination(event.currentTarget.value)
-                            }
-                            disabled={busy}
-                        />
+                        <>
+                            <TextInput
+                                pb='xs'
+                                label='Bank name'
+                                required
+                                maxLength={150}
+                                value={bankName}
+                                error={fieldErrors.bankName}
+                                onChange={(event) => {
+                                    setBankName(event.currentTarget.value);
+                                    clearFieldError('bankName');
+                                }}
+                                disabled={busy}
+                            />
+                            <TextInput
+                                pb='xs'
+                                label='Account number'
+                                required
+                                maxLength={100}
+                                value={accountNumber}
+                                error={fieldErrors.accountNumber}
+                                onChange={(event) => {
+                                    setAccountNumber(event.currentTarget.value);
+                                    clearFieldError('accountNumber');
+                                }}
+                                disabled={busy}
+                            />
+                        </>
                     )}
                     <PasswordInput
                         pb='xs'
@@ -139,9 +178,11 @@ export function PayoutForm({
                         required
                         maxLength={128}
                         value={password}
-                        onChange={(event) =>
-                            setPassword(event.currentTarget.value)
-                        }
+                        error={fieldErrors.password}
+                        onChange={(event) => {
+                            setPassword(event.currentTarget.value);
+                            clearFieldError('password');
+                        }}
                         disabled={busy}
                     />
                     <Group justify='flex-end'>

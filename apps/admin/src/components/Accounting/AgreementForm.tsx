@@ -1,16 +1,23 @@
 import {
     Alert,
+    Badge,
     Button,
+    Card,
     Checkbox,
+    Divider,
     Group,
     Modal,
     MultiSelect,
     NumberInput,
     Stack,
+    Switch,
     Text,
+    ThemeIcon,
 } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { useEffect, useState } from 'react';
+import { MdCalendarToday, MdHandshake } from 'react-icons/md';
+import classes from './Accounting.module.css';
 import {
     createAgreements,
     listAffiliateScopes,
@@ -50,26 +57,31 @@ export function AgreementForm({
         void (async () => {
             try {
                 const groups = await Promise.all(
-                    (['nas', 'service_account'] as const).map(async (scopeType) => {
-                        const all: AffiliateScope[] = [];
-                        for (let page = 1; ; page++) {
-                            const result = await listAffiliateScopes(scopeType, page);
-                            if (cancelled) return [];
-                            if (!result.success || !result.data) {
-                                throw new Error(
-                                    result.success
-                                        ? 'Could not load assignment scopes.'
-                                        : result.message,
+                    (['nas', 'service_account'] as const).map(
+                        async (scopeType) => {
+                            const all: AffiliateScope[] = [];
+                            for (let page = 1; ; page++) {
+                                const result = await listAffiliateScopes(
+                                    scopeType,
+                                    page,
                                 );
+                                if (cancelled) return [];
+                                if (!result.success || !result.data) {
+                                    throw new Error(
+                                        result.success
+                                            ? 'Could not load assignment scopes.'
+                                            : result.message,
+                                    );
+                                }
+                                all.push(...result.data.items);
+                                if (
+                                    all.length >= result.data.total ||
+                                    result.data.items.length === 0
+                                )
+                                    return all;
                             }
-                            all.push(...result.data.items);
-                            if (
-                                all.length >= result.data.total ||
-                                result.data.items.length === 0
-                            )
-                                return all;
-                        }
-                    }),
+                        },
+                    ),
                 );
                 if (!cancelled) setScopes(groups.flat());
             } catch (error) {
@@ -93,20 +105,31 @@ export function AgreementForm({
         if (busy) return;
         const bps = decimalUnits(rate);
         const selected = [
-            ...nasIds.map((scopeId) => ({ scopeType: 'nas' as const, scopeId })),
+            ...nasIds.map((scopeId) => ({
+                scopeType: 'nas' as const,
+                scopeId,
+            })),
             ...accountIds.map((scopeId) => ({
                 scopeType: 'service_account' as const,
                 scopeId,
             })),
         ];
         if (
-            loading || loadError || selected.length === 0 ||
-            selected.some((selection) => !scopes.some(
-                (scope) => scope.id === selection.scopeId &&
-                    scope.scopeType === selection.scopeType,
-            ))
+            loading ||
+            loadError ||
+            selected.length === 0 ||
+            selected.some(
+                (selection) =>
+                    !scopes.some(
+                        (scope) =>
+                            scope.id === selection.scopeId &&
+                            scope.scopeType === selection.scopeType,
+                    ),
+            )
         ) {
-            setError('Select at least one owned NAS device or service account.');
+            setError(
+                'Select at least one owned NAS device or service account.',
+            );
             return;
         }
         if (selected.length > 100) {
@@ -155,15 +178,22 @@ export function AgreementForm({
             opened
             onClose={() => !busy && onClose()}
             title={
-                <Stack gap={4}>
-                    <Text inherit>Add commission agreement</Text>
-                    <Text size='sm' c='dimmed'>
-                        Replaces each selected scope's prior agreement from its
-                        start time, without changing past earnings. Service-account
-                        agreements override NAS agreements. Set 0% to stop future
-                        commission.
-                    </Text>
-                </Stack>
+                <Group gap='sm' wrap='nowrap'>
+                    <ThemeIcon
+                        size={38}
+                        radius='md'
+                        variant='light'
+                        color='blue'
+                    >
+                        <MdHandshake size={22} aria-hidden />
+                    </ThemeIcon>
+                    <Stack gap={2}>
+                        <Text fw={600}>Add commission agreement</Text>
+                        <Text size='xs' c='dimmed'>
+                            Set the rate and start time for future earnings
+                        </Text>
+                    </Stack>
+                </Group>
             }
             size='lg'
             closeOnClickOutside={!busy}
@@ -189,100 +219,159 @@ export function AgreementForm({
                             </Button>
                         </Alert>
                     )}
-                    <MultiSelect
-                        pb='xs'
-                        label='NAS devices'
-                        placeholder='Select NAS devices'
-                        searchable
-                        clearable
-                        filter={fuseOptionsFilter}
-                        data={scopes
-                            .filter((scope) => scope.scopeType === 'nas')
-                            .map((scope) => ({
-                                value: scope.id,
-                                label: scope.label,
-                            }))}
-                        value={nasIds}
-                        onChange={setNasIds}
-                        loading={loading}
-                        disabled={busy || loading || !!loadError}
-                        nothingFoundMessage='No owned scopes match.'
-                    />
-                    <MultiSelect
-                        pb='xs'
-                        label='Service accounts (PPPoE)'
-                        placeholder='Select service accounts'
-                        searchable
-                        clearable
-                        filter={fuseOptionsFilter}
-                        data={scopes
-                            .filter((scope) => scope.scopeType === 'service_account')
-                            .map((scope) => ({
-                                value: scope.id,
-                                label: scope.label,
-                            }))}
-                        value={accountIds}
-                        onChange={setAccountIds}
-                        loading={loading}
-                        disabled={busy || loading || !!loadError}
-                        nothingFoundMessage='No owned scopes match.'
-                    />
+                    <Card withBorder radius='md' padding='md'>
+                        <Stack gap='md'>
+                            <Group justify='space-between' gap='sm'>
+                                <Text size='sm' fw={600}>
+                                    Assign commission to
+                                </Text>
+                                <Badge
+                                    variant='light'
+                                    color={
+                                        nasIds.length + accountIds.length > 100
+                                            ? 'red'
+                                            : 'blue'
+                                    }
+                                >
+                                    {nasIds.length + accountIds.length} / 100
+                                    selected
+                                </Badge>
+                            </Group>
+                            <MultiSelect
+                                label='NAS devices'
+                                placeholder='Select NAS devices'
+                                searchable
+                                clearable
+                                filter={fuseOptionsFilter}
+                                data={scopes
+                                    .filter(
+                                        (scope) => scope.scopeType === 'nas',
+                                    )
+                                    .map((scope) => ({
+                                        value: scope.id,
+                                        label: scope.label,
+                                    }))}
+                                value={nasIds}
+                                onChange={setNasIds}
+                                loading={loading}
+                                disabled={busy || loading || !!loadError}
+                                nothingFoundMessage='No owned scopes match.'
+                                maxDropdownHeight={200}
+                            />
+                            <MultiSelect
+                                label='Service accounts (PPPoE)'
+                                placeholder='Select service accounts'
+                                searchable
+                                clearable
+                                filter={fuseOptionsFilter}
+                                data={scopes
+                                    .filter(
+                                        (scope) =>
+                                            scope.scopeType ===
+                                            'service_account',
+                                    )
+                                    .map((scope) => ({
+                                        value: scope.id,
+                                        label: scope.label,
+                                    }))}
+                                value={accountIds}
+                                onChange={setAccountIds}
+                                loading={loading}
+                                disabled={busy || loading || !!loadError}
+                                nothingFoundMessage='No owned scopes match.'
+                                maxDropdownHeight={200}
+                            />
+                            <Text size='xs' c='dimmed'>
+                                Choose at least one device or account. The same
+                                rate and start time apply to every selection.
+                                Service-account agreements take priority over
+                                NAS agreements.
+                            </Text>
+                        </Stack>
+                    </Card>
+                    <Card withBorder radius='md' padding='md'>
+                        <Stack gap='md'>
+                            <Text size='sm' fw={600}>
+                                Rate and effective date
+                            </Text>
+                            <NumberInput
+                                label='Commission percentage'
+                                required
+                                inputMode='decimal'
+                                description='Share of gross confirmed collections. Set 0% to stop future commission.'
+                                descriptionProps={{ mb: 'xs' }}
+                                value={rate}
+                                onChange={(value) => setRate(String(value))}
+                                suffix='%'
+                                decimalScale={2}
+                                fixedDecimalScale
+                                min={0}
+                                max={100}
+                                allowNegative={false}
+                                hideControls
+                                disabled={busy}
+                            />
+                            <Divider />
+                            <Switch
+                                label='Schedule a future start'
+                                description={
+                                    scheduled
+                                        ? 'Choose when this rate takes effect.'
+                                        : 'Starts immediately when the agreement is saved.'
+                                }
+                                checked={scheduled}
+                                onChange={(event) =>
+                                    setScheduled(event.currentTarget.checked)
+                                }
+                                disabled={busy}
+                            />
+                            {scheduled && (
+                                <DateTimePicker
+                                    highlightToday
+                                    label='Start date and time'
+                                    placeholder='Choose date and time'
+                                    required
+                                    clearable
+                                    valueFormat='DD MMM YYYY HH:mm'
+                                    leftSection={
+                                        <MdCalendarToday
+                                            size={18}
+                                            aria-hidden
+                                        />
+                                    }
+                                    description='Uses your browser local timezone. The exact instant is stored in UTC.'
+                                    descriptionProps={{ mb: 'xs' }}
+                                    value={date}
+                                    onChange={setDate}
+                                    minDate={new Date()}
+                                    disabled={busy}
+                                    popoverProps={{
+                                        withinPortal: true,
+                                        position: 'bottom-start',
+                                    }}
+                                />
+                            )}
+                        </Stack>
+                    </Card>
                     <Text size='xs' c='dimmed'>
-                        Select at least one NAS device or service account, up to
-                        100 total. The same percentage and start time apply to
-                        every selection.
+                        Each new agreement replaces the previous rate for its
+                        selected device or account from the start time. Past
+                        earnings remain unchanged.
                     </Text>
-                    <NumberInput
-                        pb='xs'
-                        label='Commission percentage'
-                        required
-                        inputMode='decimal'
-                        description='Percentage of gross confirmed collections, 0 to 100. Up to 2 decimal places.'
-                        descriptionProps={{ mb: 'xs' }}
-                        value={rate}
-                        onChange={(value) => setRate(String(value))}
-                        suffix='%'
-                        decimalScale={2}
-                        fixedDecimalScale
-                        min={0}
-                        max={100}
-                        allowNegative={false}
-                        hideControls
-                        disabled={busy}
-                    />
                     <Checkbox
-                        pb='xs'
-                        label='Schedule a future start'
-                        checked={scheduled}
-                        onChange={(event) =>
-                            setScheduled(event.currentTarget.checked)
-                        }
-                        disabled={busy}
-                    />
-                    {scheduled && (
-                        <DateTimePicker
-                            pb='xs'
-                            highlightToday
-                            label='Effective from'
-                            description='Uses this browser’s local timezone; stored as an exact UTC instant.'
-                            descriptionProps={{ mb: 'xs' }}
-                            value={date}
-                            onChange={setDate}
-                            minDate={new Date()}
-                            disabled={busy}
-                            popoverProps={{ withinPortal: false }}
-                        />
-                    )}
-                    <Checkbox
-                        pb='xs'
-                        label='I confirm the selected scopes, percentage, and prospective start.'
+                        className={classes.approvalConfirmation}
+                        label='I confirm the selected devices and accounts, commission rate and start time.'
                         checked={confirmed}
                         onChange={(event) =>
                             setConfirmed(event.currentTarget.checked)
                         }
                         disabled={busy}
                     />
-                    <Group justify='flex-end'>
+                    <Divider />
+                    <Group
+                        justify='flex-end'
+                        className={classes.approvalActions}
+                    >
                         <Button
                             variant='default'
                             onClick={onClose}
@@ -294,8 +383,11 @@ export function AgreementForm({
                             type='submit'
                             loading={busy}
                             disabled={
-                                loading || !!loadError ||
-                                nasIds.length + accountIds.length === 0
+                                loading ||
+                                !!loadError ||
+                                !confirmed ||
+                                nasIds.length + accountIds.length === 0 ||
+                                nasIds.length + accountIds.length > 100
                             }
                         >
                             {nasIds.length + accountIds.length > 1

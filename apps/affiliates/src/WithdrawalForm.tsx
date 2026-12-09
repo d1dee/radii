@@ -219,147 +219,218 @@ export function WithdrawalForm({
             closeOnEscape={!busy}
             title='Request manual withdrawal'
             aria-describedby='withdrawal-description'
-            size='lg'
+            size={560}
+            padding='lg'
+            classNames={{ header: 'withdrawal-header' }}
         >
-            <form onSubmit={submit}>
-                <Stack>
+            <form onSubmit={submit} className='withdrawal-form'>
+                <Stack gap='lg'>
                     <Text id='withdrawal-description' size='sm' c='dimmed'>
-                        Request a withdrawal from your available commission
-                        balance. Funds are reserved while your operator reviews
-                        and processes the payout manually.
+                        Funds are reserved from your commission balance while
+                        your operator reviews and processes the payout manually.
                     </Text>
-                    {!loaded && (
-                        <Stack gap='xs'>
-                            <Text role='status'>
-                                Server recovery is required before submitting a
-                                withdrawal.
+                    {(error || intent || !loaded) && (
+                        <Alert
+                            title={error ? 'Request needs attention' : intent ? 'Saved request' : 'Recover your request'}
+                            color={error ? 'red' : intent ? 'orange' : 'blue'}
+                            role={error ? 'alert' : 'status'}
+                        >
+                            <Text size='sm'>
+                                {error || (intent
+                                    ? 'A withdrawal intent is saved on the server. Review the locked amount, currency and note below. Retrying uses the same identity even after signing in again.'
+                                    : 'Check for a saved request before submitting a withdrawal. Your details stay locked until recovery completes.')}
+                                {!error && intent?.withdrawalId &&
+                                    ' A withdrawal is already linked; recover its result rather than starting another request.'}
                             </Text>
-                            <Button
-                                variant='default'
-                                disabled={busy}
-                                onClick={() =>
-                                    setRevision((value) => value + 1)
-                                }
-                            >
-                                Check server intent
-                            </Button>
-                        </Stack>
-                    )}
-                    {intent && (
-                        <Alert color='orange' role='status'>
-                            A withdrawal intent is saved on the server. Review
-                            the locked amount, currency and note below. Retrying
-                            uses the same identity even after signing in again.
-                            {intent.withdrawalId &&
-                                ' A withdrawal is already linked; recover its result rather than starting another request.'}
-                            <Text
+                            {intent && <Text
                                 size='xs'
                                 mt='xs'
                                 style={{ overflowWrap: 'anywhere' }}
                             >
                                 Request: {intent.id}
-                            </Text>
-                        </Alert>
-                    )}
-                    {intent && (
-                        <Button
-                            variant='default'
-                            disabled={busy || !loaded}
-                            onClick={() => void checkSaved()}
-                        >
-                            Check saved result
-                        </Button>
-                    )}
-                    {intent && !intent.withdrawalId && (
-                        <Button
-                            variant='subtle'
-                            color='red'
-                            disabled={busy || !loaded}
-                            onClick={() => void cancel()}
-                        >
-                            Cancel unreserved intent
-                        </Button>
-                    )}
-                    {error && (
-                        <Alert color='red' role='alert'>
-                            {error}
+                            </Text>}
                             {needsLogin && (
                                 <Anchor href='/login' display='block' mt='xs'>
                                     Sign in again
                                 </Anchor>
                             )}
+                            {(!loaded || intent) && (
+                            <Group
+                                gap='xs'
+                                mt='sm'
+                                className='withdrawal-recovery-actions'
+                            >
+                                {!loaded && <Button
+                                    variant='default'
+                                    ml='auto'
+                                    disabled={busy}
+                                    onClick={() => setRevision((value) => value + 1)}
+                                >
+                                    Check server intent
+                                </Button>}
+                                {intent && <Button
+                                    variant='default'
+                                    disabled={busy || !loaded}
+                                    onClick={() => void checkSaved()}
+                                >
+                                    Check saved result
+                                </Button>}
+                                {intent && !intent.withdrawalId && (
+                                    <Button
+                                        variant='subtle'
+                                        color='red'
+                                        disabled={busy || !loaded}
+                                        onClick={() => void cancel()}
+                                    >
+                                        Cancel unreserved intent
+                                    </Button>
+                                )}
+                            </Group>
+                            )}
                         </Alert>
                     )}
-                    <Select
-                        pb='xs'
-                        label='Currency'
-                        data={[
-                            ...new Set([
-                                ...balances.map((item) => item.currency),
-                                ...(intent ? [intent.currency] : []),
-                            ]),
-                        ]}
-                        value={currency}
-                        onChange={setCurrency}
-                        allowDeselect={false}
-                        disabled={busy || !loaded || !!intent}
-                        required
-                    />
-                    <NumberInput
-                        pb='xs'
-                        label='Amount'
-                        description={
-                            balance
-                                ? `Available: ${money(balance.available, balance.currency)}. Use up to two decimal places.`
-                                : 'Choose a currency with an available balance.'
-                        }
-                        inputMode='decimal'
-                        thousandSeparator=','
-                        decimalScale={2}
-                        allowedDecimalSeparators={['.']}
-                        allowNegative={false}
-                        allowLeadingZeros={false}
-                        hideControls
-                        withKeyboardEvents={false}
-                        clampBehavior='none'
-                        valueIsNumericString
-                        isAllowed={({ value }) => /^\d{0,18}(\.\d{0,2})?$/.test(value)}
-                        value={amount}
-                        onValueChange={({ value }) => setAmount(value)}
-                        disabled={busy || !loaded || !!intent}
-                        required
-                    />
+                    <section
+                        className='withdrawal-funds'
+                        aria-labelledby='withdrawal-amount-heading'
+                    >
+                        <Group
+                            justify='space-between'
+                            align='flex-start'
+                            gap='xs'
+                            mb='md'
+                        >
+                            <Text
+                                id='withdrawal-amount-heading'
+                                size='sm'
+                                fw={600}
+                            >
+                                Withdrawal details
+                            </Text>
+                            <div
+                                className='withdrawal-balance'
+                                aria-live='polite'
+                            >
+                                <Text size='xs' c='dimmed'>
+                                    Available balance
+                                </Text>
+                                <Text size='sm' fw={600} className='money'>
+                                    {balance
+                                        ? money(
+                                              balance.available,
+                                              balance.currency,
+                                          )
+                                        : 'No balance selected'}
+                                </Text>
+                            </div>
+                        </Group>
+                        <div className='withdrawal-amount-fields'>
+                            <Select
+                                pb={0}
+                                label='Currency'
+                                data={[
+                                    ...new Set([
+                                        ...balances.map(
+                                            (item) => item.currency,
+                                        ),
+                                        ...(intent ? [intent.currency] : []),
+                                    ]),
+                                ]}
+                                value={currency}
+                                onChange={setCurrency}
+                                allowDeselect={false}
+                                disabled={busy || !loaded || !!intent}
+                                required
+                            />
+                            <NumberInput
+                                pb={0}
+                                label='Amount'
+                                aria-describedby='withdrawal-amount-description'
+                                classNames={{
+                                    input: 'withdrawal-amount-input',
+                                }}
+                                placeholder='0.00'
+                                inputMode='decimal'
+                                thousandSeparator=','
+                                decimalScale={2}
+                                allowedDecimalSeparators={['.']}
+                                allowNegative={false}
+                                allowLeadingZeros={false}
+                                hideControls
+                                withKeyboardEvents={false}
+                                clampBehavior='none'
+                                valueIsNumericString
+                                isAllowed={({ value }) =>
+                                    /^\d{0,18}(\.\d{0,2})?$/.test(value)
+                                }
+                                value={amount}
+                                onValueChange={({ value }) => setAmount(value)}
+                                disabled={busy || !loaded || !!intent}
+                                required
+                            />
+                        </div>
+                        <Text
+                            id='withdrawal-amount-description'
+                            size='xs'
+                            c='dimmed'
+                            mt='xs'
+                        >
+                            {intent
+                                ? 'These details are locked to your saved request.'
+                                : 'Enter an amount within your available balance, using up to two decimal places.'}
+                        </Text>
+                    </section>
                     <Textarea
-                        pb='xs'
+                        pb={0}
                         label='Note (optional)'
+                        placeholder='Add a reference or message for your operator'
+                        autosize
+                        minRows={2}
+                        maxRows={4}
                         maxLength={2000}
                         value={note}
                         onChange={(event) => setNote(event.currentTarget.value)}
                         disabled={busy || !loaded || !!intent}
                     />
-                    <PasswordInput
-                        pb='xs'
-                        label='Confirm your password'
-                        description='Your password is checked for this request only and is never saved in this browser.'
-                        autoComplete='current-password'
-                        required
-                        maxLength={128}
-                        value={password}
-                        onChange={(event) =>
-                            setPassword(event.currentTarget.value)
-                        }
-                        disabled={busy || !loaded}
-                    />
-                    <Checkbox
-                        pb='xs'
-                        label='I understand this is a manually processed request, not an instant transfer.'
-                        checked={confirmed}
-                        onChange={(event) =>
-                            setConfirmed(event.currentTarget.checked)
-                        }
-                        disabled={busy || !loaded}
-                    />
-                    <Group justify='flex-end'>
+                    <section
+                        className='withdrawal-security'
+                        aria-labelledby='withdrawal-security-heading'
+                    >
+                        <Stack gap='sm'>
+                            <Text
+                                id='withdrawal-security-heading'
+                                size='sm'
+                                fw={600}
+                            >
+                                Authorize this request
+                            </Text>
+                            <PasswordInput
+                                pb={0}
+                                label='Confirm your password'
+                                description='Checked for this request only. Never saved in this browser.'
+                                autoComplete='current-password'
+                                required
+                                maxLength={128}
+                                value={password}
+                                onChange={(event) =>
+                                    setPassword(event.currentTarget.value)
+                                }
+                                disabled={busy || !loaded}
+                            />
+                            <Checkbox
+                                label='I understand this is a manually processed request, not an instant transfer.'
+                                checked={confirmed}
+                                onChange={(event) =>
+                                    setConfirmed(event.currentTarget.checked)
+                                }
+                                disabled={busy || !loaded}
+                            />
+                        </Stack>
+                    </section>
+                    <Group
+                        justify='flex-end'
+                        gap='sm'
+                        className='withdrawal-footer'
+                    >
                         <Button
                             variant='default'
                             disabled={busy}

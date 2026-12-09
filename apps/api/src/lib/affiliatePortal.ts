@@ -3,13 +3,27 @@ import { db } from '../db';
 import { adminUser, affiliateMemberships, affiliatePayoutProfiles, affiliatePortalAudit, affiliateUser, commissionAffiliates } from '../db/schema';
 import { CommissionError, ownedAffiliate, type CommissionTx } from './commissions';
 
+// Write authorization: callers performing mutations must use this active-only check.
 export async function portalMembership(tx: typeof db | CommissionTx, userId: string, affiliateId: string, lock = false) {
+    const row = await findPortalMembership(tx, userId, affiliateId, lock);
+    if (row.membership.status !== 'active' || row.affiliate.status !== 'active') {
+        throw new CommissionError(403, 'Affiliate portal is read-only. Contact your operator to restore access.');
+    }
+    return row.membership;
+}
+
+// Historical reads keep the permanent identity and tenant binding, not write eligibility.
+export async function portalReadMembership(tx: typeof db | CommissionTx, userId: string, affiliateId: string) {
+    return (await findPortalMembership(tx, userId, affiliateId)).membership;
+}
+
+async function findPortalMembership(tx: typeof db | CommissionTx, userId: string, affiliateId: string, lock = false) {
     const query = tx.select({ membership: affiliateMemberships, affiliate: commissionAffiliates }).from(affiliateMemberships)
         .innerJoin(commissionAffiliates, and(eq(commissionAffiliates.id, affiliateMemberships.affiliateId), eq(commissionAffiliates.tenantAdminId, affiliateMemberships.tenantAdminId)))
-        .where(and(eq(affiliateMemberships.userId, userId), eq(affiliateMemberships.affiliateId, affiliateId), eq(affiliateMemberships.status, 'active'), eq(commissionAffiliates.status, 'active')));
+        .where(and(eq(affiliateMemberships.userId, userId), eq(affiliateMemberships.affiliateId, affiliateId)));
     const [row] = await (lock ? query.for('update', { of: affiliateMemberships }) : query);
-    if (!row) throw new CommissionError(404, 'Active affiliate membership not found');
-    return row.membership;
+    if (!row) throw new CommissionError(404, 'Affiliate membership not found');
+    return row;
 }
 
 export async function lockPortalAffiliate(tx: CommissionTx, tenant: string, affiliateId: string) {
