@@ -64,6 +64,13 @@
       "when": 1796849400000,
       "tag": "0008_agreement_installation_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796850239905,
+      "tag": "0009_many_the_hood",
+      "breakpoints": true
     }
   ]
 }
