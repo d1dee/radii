@@ -24,12 +24,13 @@ export type AffiliateAgreement = {
     scopeId: string;
     rateBps: number;
     basis: 'confirmed_collection_gross';
+    includeInstallationFee: boolean;
     effectiveFrom: string;
     createdAt: string;
 };
 export type AgreementInput = Pick<
     AffiliateAgreement,
-    'scopeType' | 'scopeId' | 'rateBps' | 'basis'
+    'scopeType' | 'scopeId' | 'rateBps' | 'basis' | 'includeInstallationFee'
 > & { effectiveFrom?: string };
 export type AgreementsInput = Omit<AgreementInput, 'scopeType' | 'scopeId'> & {
     scopes: Pick<AffiliateAgreement, 'scopeType' | 'scopeId'>[];

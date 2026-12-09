@@ -1,7 +1,7 @@
 import { and, eq, gt, ne } from 'drizzle-orm';
 import type { db } from '../../db';
 import { confirmedCollections, packagePayments, transaction } from '../../db/schema';
-import { accrueConfirmedCollection, collectionConfirmationTime } from '../commissions';
+import { accrueConfirmedCollection, collectionConfirmationTime, collectionInstallationFee } from '../commissions';
 
 type CollectionTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -23,8 +23,10 @@ export async function recordConfirmedCollection(
         pppoeServiceAccountId: packagePayments.pppoeServiceAccountId,
         packageId: packagePayments.packageId,
         amount: transaction.amount,
+        metadata: transaction.metadata,
         currency: transaction.currency,
         provider: transaction.provider,
+        paymentProvenance: transaction.paymentProvenance,
         providerReference: transaction.providerReference,
         providerTransactionId: transaction.providerTransactionId,
     }).from(transaction)
@@ -37,11 +39,12 @@ export async function recordConfirmedCollection(
             gt(transaction.amount, '0'),
             ne(transaction.provider, 'admin-free'),
         ));
-    for (const row of rows) {
+    for (const { metadata, ...row } of rows) {
         // Serialize agreement changes before taking the confirmation clock.
         // PostgreSQL now() is transaction-start time, which can be much earlier.
         const recordedAt = await collectionConfirmationTime(tx, row.tenantAdminId);
-        const [collection] = await tx.insert(confirmedCollections).values({ ...row, source, confirmationSource, recordedAt })
+        const installationFee = collectionInstallationFee(row.amount, metadata, source);
+        const [collection] = await tx.insert(confirmedCollections).values({ ...row, installationFee, source, confirmationSource, recordedAt })
             .onConflictDoNothing({ target: confirmedCollections.transactionId }).returning();
         if (collection) await accrueConfirmedCollection(tx, collection);
     }

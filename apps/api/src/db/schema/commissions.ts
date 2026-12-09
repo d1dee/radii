@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigserial, check, index, integer, jsonb, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigserial, boolean, check, index, integer, jsonb, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { adminUser } from './admin-auth-schema';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true, mode: 'date' }).default(sql`clock_timestamp()`).notNull();
@@ -26,6 +26,7 @@ export const commissionAgreements = pgTable('commission_agreement', {
     scopeId: uuid('scope_id').notNull(),
     rateBps: integer('rate_bps').notNull(),
     basis: text('basis').notNull(),
+    includeInstallationFee: boolean('include_installation_fee').default(true).notNull(),
     effectiveFrom: timestamp('effective_from', { withTimezone: true, mode: 'date' }).notNull(),
     createdAt: createdAt(),
 }, t => [

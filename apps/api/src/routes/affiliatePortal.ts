@@ -282,6 +282,9 @@ app.get('/:affiliateId/statement', async (c) => {
                               basis: r.snapshot.basis,
                               scopeType: r.snapshot.scopeType,
                               collectionAmount: r.snapshot.collectionAmount,
+                              includeInstallationFee: typeof r.snapshot.includeInstallationFee === 'boolean' ? r.snapshot.includeInstallationFee : null,
+                              installationFee: typeof r.snapshot.installationFee === 'string' ? r.snapshot.installationFee : null,
+                              commissionableAmount: typeof r.snapshot.commissionableAmount === 'string' ? r.snapshot.commissionableAmount : null,
                               collectionRecordedAt:
                                   r.snapshot.collectionRecordedAt,
                               agreementEffectiveFrom:
@@ -592,6 +595,7 @@ app.get('/:affiliateId/agreements', async (c) => {
             scopeType: commissionAgreements.scopeType,
             rateBps: commissionAgreements.rateBps,
             basis: commissionAgreements.basis,
+            includeInstallationFee: commissionAgreements.includeInstallationFee,
             effectiveFrom: commissionAgreements.effectiveFrom,
             createdAt: commissionAgreements.createdAt,
             effectiveTo: sql<string | null>`${effectiveTo}`,

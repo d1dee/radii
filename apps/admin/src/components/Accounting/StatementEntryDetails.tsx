@@ -195,6 +195,34 @@ function StatementEntryDetails({ entry }: { entry: AffiliateJournal }) {
                                 ? `${(entry.snapshot.rateBps / 100).toFixed(2)}%`
                                 : null,
                         ],
+                        [
+                            'Installation fee',
+                            typeof entry.snapshot.includeInstallationFee ===
+                            'boolean'
+                                ? entry.snapshot.includeInstallationFee
+                                    ? 'Included in commission'
+                                    : 'Excluded from commission'
+                                : null,
+                        ],
+                        [
+                            'Installation fee collected',
+                            typeof entry.snapshot.installationFee === 'string'
+                                ? accountingMoney(
+                                      entry.snapshot.installationFee,
+                                      entry.currency,
+                                  )
+                                : null,
+                        ],
+                        [
+                            'Amount used for commission',
+                            typeof entry.snapshot.commissionableAmount ===
+                            'string'
+                                ? accountingMoney(
+                                      entry.snapshot.commissionableAmount,
+                                      entry.currency,
+                                  )
+                                : null,
+                        ],
                         ['Provider', collection?.provider || null],
                         ['NAS / account', assignment || null],
                         ['Reference', reference || 'Not recorded'],

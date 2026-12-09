@@ -17,7 +17,7 @@ const app = new Hono<{ Variables: AppVariables }>();
 const uuid = z.string().uuid();
 const affiliateFields = z.object({ name: z.string().trim().min(1).max(200), phone: z.string().trim().max(40).nullable().optional(), notes: z.string().trim().max(4000).nullable().optional() }).strict();
 const agreementSchema = z.object({ scopeType: z.enum(['nas', 'service_account']), scopeId: uuid,
-    rateBps: z.number().int().min(0).max(10000), basis: z.literal('confirmed_collection_gross'), effectiveFrom: z.iso.datetime({ offset: true }).optional() }).strict();
+    rateBps: z.number().int().min(0).max(10000), basis: z.literal('confirmed_collection_gross'), includeInstallationFee: z.boolean().default(true), effectiveFrom: z.iso.datetime({ offset: true }).optional() }).strict();
 const withdrawalSchema = z.object({ intentId: uuid }).strict();
 const intentSchema = z.object({ amount: z.string().regex(/^(0|[1-9][0-9]{0,17})(\.[0-9]{1,2})?$/), currency: z.string().regex(/^[A-Z]{3}$/), previousIntentId: uuid.nullable(), note: z.string().trim().max(2000).optional() }).strict();
 const decisions = {
@@ -136,6 +136,7 @@ app.get('/:affiliateId/agreements', async c => {
     const effectiveTo = db.select({ value: min(newer.effectiveFrom) }).from(newer).where(sameTargetSuccessor);
     const items = await db.select({ id: agreements.id, tenantAdminId: agreements.tenantAdminId, affiliateId: agreements.affiliateId, actorAdminId: agreements.actorAdminId,
         scopeType: agreements.scopeType, scopeId: agreements.scopeId, rateBps: agreements.rateBps, basis: agreements.basis, effectiveFrom: agreements.effectiveFrom, createdAt: agreements.createdAt,
+        includeInstallationFee: agreements.includeInstallationFee,
         effectiveTo: sql<string | null>`${effectiveTo}`,
         isCurrent: sql<boolean>`${agreements.effectiveFrom} <= now() and ${notExists(replacement)}`,
         scopeLabel: sql<string | null>`coalesce(${nasDevice.name},${pppoeServiceAccounts.label},${pppoeServiceAccounts.username})`,

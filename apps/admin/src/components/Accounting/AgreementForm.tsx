@@ -39,6 +39,7 @@ export function AgreementForm({
     const [nasIds, setNasIds] = useState<string[]>([]);
     const [accountIds, setAccountIds] = useState<string[]>([]);
     const [rate, setRate] = useState('');
+    const [includeInstallationFee, setIncludeInstallationFee] = useState(true);
     const [scheduled, setScheduled] = useState(false);
     const [date, setDate] = useState<string | null>(null);
     const [confirmed, setConfirmed] = useState(false);
@@ -164,6 +165,7 @@ export function AgreementForm({
             scopes: selected,
             rateBps: Number(bps),
             basis: 'confirmed_collection_gross',
+            includeInstallationFee,
             ...(scheduled ? { effectiveFrom: effective!.toISOString() } : {}),
         });
         setBusy(false);
@@ -283,7 +285,8 @@ export function AgreementForm({
                             />
                             <Text size='xs' c='dimmed'>
                                 Choose at least one device or account. The same
-                                rate and start time apply to every selection.
+                                rate, installation fee rule and start time apply
+                                to every selection.
                                 Service-account agreements take priority over
                                 NAS agreements.
                             </Text>
@@ -298,7 +301,7 @@ export function AgreementForm({
                                 label='Commission percentage'
                                 required
                                 inputMode='decimal'
-                                description='Share of gross confirmed collections. Set 0% to stop future commission.'
+                                description='Share of confirmed payments using the installation fee rule below. Set 0% to stop future commission.'
                                 descriptionProps={{ mb: 'xs' }}
                                 value={rate}
                                 onChange={(value) => setRate(String(value))}
@@ -311,6 +314,23 @@ export function AgreementForm({
                                 hideControls
                                 disabled={busy}
                             />
+                            <Switch
+                                label='Include installation fee'
+                                description='The one-time PPPoE connection fee uses the same commission percentage.'
+                                checked={includeInstallationFee}
+                                onChange={(event) => {
+                                    setIncludeInstallationFee(
+                                        event.currentTarget.checked,
+                                    );
+                                    setConfirmed(false);
+                                }}
+                                disabled={busy}
+                            />
+                            <Text size='xs' c='dimmed' aria-live='polite'>
+                                {includeInstallationFee
+                                    ? 'Commission is calculated on the package payment plus any installation fee collected.'
+                                    : 'Commission is calculated on the package payment only. Installation fees are excluded.'}
+                            </Text>
                             <Divider />
                             <Switch
                                 label='Schedule a future start'
@@ -360,7 +380,7 @@ export function AgreementForm({
                     </Text>
                     <Checkbox
                         className={classes.approvalConfirmation}
-                        label='I confirm the selected devices and accounts, commission rate and start time.'
+                        label='I confirm the selected devices and accounts, commission rate, installation fee rule and start time.'
                         checked={confirmed}
                         onChange={(event) =>
                             setConfirmed(event.currentTarget.checked)

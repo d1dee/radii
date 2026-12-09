@@ -65,6 +65,9 @@ export type StatementRow = {
         basis: string;
         scopeType: string;
         collectionAmount: string;
+        commissionableAmount?: string | null;
+        installationFee?: string | null;
+        includeInstallationFee?: boolean | null;
         collectionRecordedAt: string;
         agreementEffectiveFrom?: string | null;
         rounding?: string | null;
@@ -76,6 +79,7 @@ export type AgreementRow = {
     scopeType: string;
     rateBps: number;
     basis: string;
+    includeInstallationFee: boolean;
     effectiveFrom: string;
     effectiveTo: string | null;
     isCurrent: boolean;
@@ -399,8 +403,30 @@ function StatementDetails({
               [
                   'Commission basis',
                   source.basis === 'confirmed_collection_gross'
-                      ? 'Confirmed gross collections'
+                      ? source.includeInstallationFee === false
+                          ? 'Confirmed collections excluding installation fees'
+                          : 'Confirmed gross collections'
                       : source.basis,
+              ],
+              [
+                  'Installation fee',
+                  source.includeInstallationFee == null
+                      ? null
+                      : source.includeInstallationFee
+                        ? 'Included in commission'
+                        : 'Excluded from commission',
+              ],
+              [
+                  'Installation fee collected',
+                  source.installationFee == null
+                      ? null
+                      : money(source.installationFee, row.currency),
+              ],
+              [
+                  'Amount used for commission',
+                  source.commissionableAmount == null
+                      ? null
+                      : money(source.commissionableAmount, row.currency),
               ],
               [
                   'Agreement effective from',
@@ -543,7 +569,8 @@ export function StatementView({
                                     <Stack gap={2}>
                                         <Text size='sm'>
                                             {money(
-                                                row.source.collectionAmount,
+                                                row.source.commissionableAmount ??
+                                                    row.source.collectionAmount,
                                                 row.currency,
                                             )}{' '}
                                             at{' '}
@@ -747,10 +774,18 @@ export function AgreementsView({
                                         [
                                             'Basis',
                                             row.basis ===
-                                            'confirmed_collection_gross'
-                                                ? 'Confirmed gross collections'
+                                             'confirmed_collection_gross'
+                                                ? row.includeInstallationFee
+                                                    ? 'Confirmed gross collections'
+                                                    : 'Confirmed collections excluding installation fees'
                                                 : row.basis,
-                                        ],
+                                         ],
+                                         [
+                                             'Installation fee',
+                                             row.includeInstallationFee
+                                                 ? 'Included in commission'
+                                                 : 'Excluded from commission',
+                                         ],
 
                                         ['How this applies', explanation],
                                         ['Agreement reference', row.id],
@@ -772,7 +807,9 @@ export function AgreementsView({
                             </Table.Td>
                             <Table.Td>
                                 {row.basis === 'confirmed_collection_gross'
-                                    ? 'Confirmed gross collections'
+                                    ? row.includeInstallationFee
+                                        ? 'Confirmed gross collections'
+                                        : 'Excludes installation fees'
                                     : row.basis}
                             </Table.Td>
                             <Table.Td style={{ whiteSpace: 'nowrap' }}>

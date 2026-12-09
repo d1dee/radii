@@ -1,4 +1,4 @@
-import { index, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, jsonb, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 // Append-only integration events, not a commission ledger. Attribution is a
 // snapshot: deliberately no cascading foreign keys to mutable/deletable sources.
@@ -15,8 +15,11 @@ export const confirmedCollections = pgTable('confirmed_collection', {
     // Same exact decimal representation/scale as the source transaction; never
     // convert through a JavaScript number or infer money from today's price.
     amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
+    // Null means the original fee breakdown is unknown, not zero.
+    installationFee: numeric('installation_fee', { precision: 10, scale: 2 }),
     currency: text('currency').notNull(),
     provider: text('provider').notNull(),
+    paymentProvenance: jsonb('payment_provenance'),
     providerReference: text('provider_reference'),
     providerTransactionId: text('provider_transaction_id'),
     source: text('source', { enum: ['gateway', 'admin_activation'] }).notNull(),

@@ -50,6 +50,20 @@
       "when": 1796837333000,
       "tag": "0006_affiliate_actor_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796849100000,
+      "tag": "0007_payment_provenance",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796849400000,
+      "tag": "0008_agreement_installation_fee",
+      "breakpoints": true
     }
   ]
 }

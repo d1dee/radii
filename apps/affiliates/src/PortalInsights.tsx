@@ -49,7 +49,7 @@ export function EarningsBreakdown({
                     'Source',
                     'Rate',
                     'Collections',
-                    'Collection basis',
+                    'Gross collections',
                     'Earned',
                     'Details',
                 ]}
@@ -87,7 +87,7 @@ export function EarningsBreakdown({
                                         String(row.collections),
                                     ],
                                     [
-                                        'Confirmed collection basis',
+                                        'Confirmed gross collections',
                                         money(
                                             row.collectionAmount,
                                             row.currency,
@@ -107,7 +107,7 @@ export function EarningsBreakdown({
                                     ],
                                     [
                                         'Calculation',
-                                        'Each commission uses the rate recorded at confirmation, rounded half up to the currency minor unit. Group totals sum the recorded commissions.',
+                                        'Each commission uses the recorded rate and installation fee rule, rounded half up to the currency minor unit. Gross collections may include fees excluded from commission. Group totals sum the recorded commissions.',
                                     ],
                                 ]}
                             />

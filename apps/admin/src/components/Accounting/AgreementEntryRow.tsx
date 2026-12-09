@@ -42,6 +42,12 @@ export function AgreementEntryRow({
         ],
         ['Assignment', agreement.scopeDetail || name],
         [
+            'Installation fee',
+            agreement.includeInstallationFee
+                ? 'Included in commission'
+                : 'Excluded from commission',
+        ],
+        [
             'Effective from',
             <AgreementDate key='effective' value={agreement.effectiveFrom} />,
         ],

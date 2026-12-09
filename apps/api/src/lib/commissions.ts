@@ -2,6 +2,7 @@ import { and, desc, eq, lte, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { adminUser, commissionAffiliates, commissionAgreements, commissionJournal, commissionWithdrawalEvents, commissionWithdrawalIntents, commissionWithdrawals, confirmedCollections, nasDevice, pppoeServiceAccounts } from '../db/schema';
+import { isProductionPayment } from './payments/provenance';
 
 export type CommissionTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export class CommissionError extends Error {
@@ -17,6 +18,21 @@ export function money(value: bigint): string {
     const sign = value < 0n ? '-' : '';
     const abs = value < 0n ? -value : value;
     return `${sign}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+}
+
+export function collectionInstallationFee(amount: string, metadata: unknown, source: 'gateway' | 'admin_activation'): string | null {
+    // Manual activations record only the entered package amount, with no added fee.
+    if (source === 'admin_activation') return '0.00';
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null;
+    const { connectionFee, packagePrice } = metadata as Record<string, unknown>;
+    if (!['string', 'number'].includes(typeof connectionFee) || !['string', 'number'].includes(typeof packagePrice)) return null;
+    try {
+        const fee = cents(String(connectionFee)), price = cents(String(packagePrice));
+        if (fee + price !== cents(amount)) return null;
+        return money(fee);
+    } catch {
+        return null;
+    }
 }
 
 function journalSnapshot(value: Record<string, unknown>) {
@@ -51,10 +67,11 @@ export const agreementBatchSchema = z.object({
         .refine(scopes => new Set(scopes.map(scope => `${scope.scopeType}:${scope.scopeId.toLowerCase()}`)).size === scopes.length, 'Duplicate assignment scopes'),
     rateBps: z.number().int().min(0).max(10000),
     basis: z.literal('confirmed_collection_gross'),
+    includeInstallationFee: z.boolean().default(true),
     effectiveFrom: z.iso.datetime({ offset: true }).optional(),
 }).strict();
 
-export async function addAgreements(tenant: string, affiliateId: string, input: z.infer<typeof agreementBatchSchema>) {
+export async function addAgreements(tenant: string, affiliateId: string, input: z.input<typeof agreementBatchSchema>) {
     const { scopes, ...terms } = agreementBatchSchema.parse(input);
     return db.transaction(async tx => {
         await lockTenant(tx, tenant);
@@ -83,7 +100,7 @@ export async function addAgreements(tenant: string, affiliateId: string, input: 
 
 export async function addAgreement(tenant: string, affiliateId: string, input: {
     scopeType: 'nas' | 'service_account'; scopeId: string; rateBps: number;
-    basis: 'confirmed_collection_gross'; effectiveFrom?: string;
+    basis: 'confirmed_collection_gross'; includeInstallationFee?: boolean; effectiveFrom?: string;
 }) {
     const { scopeType, scopeId, ...terms } = input;
     const [row] = await addAgreements(tenant, affiliateId, { scopes: [{ scopeType, scopeId }], ...terms });
@@ -94,6 +111,9 @@ export async function addAgreement(tenant: string, affiliateId: string, input: {
 // Confirmation recordedAt is the entitlement time (not provider paid/initiated
 // time). Unknown attribution is not inferred and historical events are not swept.
 export async function accrueConfirmedCollection(tx: CommissionTx, collection: typeof confirmedCollections.$inferSelect) {
+    // Manual activations are a separate audit finding. For gateway collections,
+    // sandbox, malformed and legacy unknown provenance all fail closed.
+    if (collection.source === 'gateway' && !isProductionPayment(collection.paymentProvenance, collection.provider)) return;
     const tenant = collection.tenantAdminId;
     if (!tenant || !/^[A-Z]{3}$/.test(collection.currency)) return;
     await lockTenant(tx, tenant);
@@ -107,7 +127,11 @@ export async function accrueConfirmedCollection(tx: CommissionTx, collection: ty
     if (!agreement) return;
     const affiliate = await ownedAffiliate(tx, tenant, agreement.affiliateId, true);
     if (affiliate.status !== 'active') return;
-    const rounded = (cents(collection.amount) * BigInt(agreement.rateBps) + 5000n) / 10000n;
+    // Missing historical fee metadata must never silently count as a zero fee.
+    if (!agreement.includeInstallationFee && collection.installationFee === null) return;
+    const commissionable = cents(collection.amount) - (agreement.includeInstallationFee ? 0n : cents(collection.installationFee!));
+    if (commissionable < 0n) return;
+    const rounded = (commissionable * BigInt(agreement.rateBps) + 5000n) / 10000n;
     if (rounded === 0n) return;
     const amount = money(rounded);
     await tx.insert(commissionJournal).values({
@@ -116,7 +140,9 @@ export async function accrueConfirmedCollection(tx: CommissionTx, collection: ty
         snapshot: journalSnapshot({ agreementId: agreement.id, affiliateId: agreement.affiliateId, scopeType: agreement.scopeType, scopeId: agreement.scopeId,
             rateBps: agreement.rateBps, basis: agreement.basis, effectiveFrom: agreement.effectiveFrom.toISOString(),
             collectionAmount: collection.amount, collectionRecordedAt: collection.recordedAt.toISOString(),
+            installationFee: collection.installationFee, commissionableAmount: money(commissionable), includeInstallationFee: agreement.includeInstallationFee,
             transactionId: collection.transactionId, customerUserId: collection.customerUserId,
+            paymentProvenance: collection.paymentProvenance,
             nasDeviceId: collection.nasDeviceId, pppoeServiceAccountId: collection.pppoeServiceAccountId,
             rounding: 'half_up_minor_unit', entitlementTime: 'collection_recorded_at' }),
     }).onConflictDoNothing({ target: commissionJournal.collectionId });
@@ -133,6 +159,21 @@ export const affiliateBalanceFields = {
 export async function affiliateBalances(tx: CommissionTx | typeof db, tenant: string, affiliateId: string) {
     const rows = await tx.select(affiliateBalanceFields).from(commissionJournal).where(and(eq(commissionJournal.tenantAdminId, tenant), eq(commissionJournal.affiliateId, affiliateId))).groupBy(commissionJournal.currency);
     return rows;
+}
+
+// Historical ledger postings remain verbatim. A mixed/unknown gateway balance
+// cannot fund a new or already-reserved withdrawal until separately reconciled.
+async function assertWithdrawalProvenance(tx: CommissionTx, tenant: string, affiliateId: string, currency: string) {
+    const accruals = await tx.select({
+        source: confirmedCollections.source, provider: confirmedCollections.provider,
+        provenance: confirmedCollections.paymentProvenance,
+    }).from(commissionJournal).leftJoin(confirmedCollections, eq(confirmedCollections.id, commissionJournal.collectionId))
+        .where(and(eq(commissionJournal.tenantAdminId, tenant), eq(commissionJournal.affiliateId, affiliateId),
+            eq(commissionJournal.currency, currency), eq(commissionJournal.kind, 'accrual')));
+    if (accruals.some(row => !row.source || (row.source === 'gateway' &&
+        !isProductionPayment(row.provenance, row.provider!)))) {
+        throw new CommissionError(409, 'Gateway commission provenance requires reconciliation before withdrawal');
+    }
 }
 
 type WithdrawalActor = {
@@ -211,6 +252,7 @@ export async function reserveWithdrawal(tenant: string, affiliateId: string, inp
         const payoutSnapshot = actor ? await actor.payout(tx) : undefined;
         if (actor && payoutSnapshot?.profileId !== intent.payoutSnapshot?.profileId) throw new CommissionError(409, 'Payout destination changed. Cancel this unreserved intent and review a new request');
         const { amount, currency, note } = intent;
+        await assertWithdrawalProvenance(tx, tenant, affiliateId, currency);
         const balance = (await affiliateBalances(tx, tenant, affiliateId)).find(b => b.currency === currency);
         if (!balance || cents(balance.available) < cents(amount)) throw new CommissionError(409, 'Insufficient available commission');
         const [row] = await tx.insert(commissionWithdrawals).values({ amount, currency, note, idempotencyKey: intent.id, tenantAdminId: tenant, affiliateId,
@@ -250,6 +292,7 @@ export async function transitionWithdrawal(tenant: string, affiliateId: string, 
         if ((action === 'approve' && row.status !== 'reserved') || (action === 'reject' && !['reserved', 'approved'].includes(row.status)) || (action === 'paid' && row.status !== 'approved')) throw new CommissionError(409, 'Invalid withdrawal transition');
         if (action === 'reject' && !input.reason?.trim()) throw new CommissionError(400, 'Rejection reason is required');
         if (action === 'paid' && (!input.reference?.trim() || !input.evidence?.trim())) throw new CommissionError(400, 'External payment reference and evidence are required');
+        if (action !== 'reject') await assertWithdrawalProvenance(tx, tenant, affiliateId, row.currency);
         const [updated] = await tx.update(commissionWithdrawals).set({ status, updatedAt: new Date(),
             ...(action === 'paid' ? { reference: input.reference, evidence: input.evidence } : {}),
         }).where(eq(commissionWithdrawals.id, id)).returning();
