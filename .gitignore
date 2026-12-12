@@ -7,6 +7,7 @@
 *.key
 node_modules
 .backup
+radii-before-migration-*.dump*
 .vscode
 build
 *.lock

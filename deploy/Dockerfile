@@ -3,6 +3,7 @@
 # PostgreSQL runs externally. Supply API environment variables at runtime.
 # Mount the complete configured FreeRADIUS tree at /etc/raddb (read-only)
 # and a server configuration at /etc/wireguard/wg0.conf (read-only).
+# Mount persistent backup storage at /var/lib/radii/backups (read-write).
 # FreeRADIUS REST must use http://127.0.0.1:8080/api/radius/rest and the same
 # RADIUS_REST_API_KEY as the API. Preserve the SQL queries and tenant policies.
 # Run with --cap-add=NET_ADMIN; the host kernel must support WireGuard.
@@ -15,7 +16,7 @@ ARG BUN_VERSION=1.4.5
 
 RUN dnf install -y --setopt=install_weak_deps=False \
         bash ca-certificates curl unzip tini \
-        freeradius freeradius-postgresql freeradius-rest \
+        freeradius freeradius-postgresql freeradius-rest postgresql \
         wireguard-tools iproute iptables \
     && dnf clean all \
     && curl --fail --show-error --silent --location https://bun.com/install -o /tmp/install-bun \
@@ -24,7 +25,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
     && bun --version
 
 # FreeRADIUS depends on make and OpenSSL for its packaged certificate bootstrap.
-RUN command -v make openssl \
+RUN command -v make openssl pg_dump pg_restore \
     && mkdir -p /usr/share/radii \
     && cp -a /etc/raddb/certs /usr/share/radii/radius-certs
 
@@ -254,6 +255,8 @@ SCRIPT
 chmod 755 /usr/local/bin/radii-entrypoint
 BUILD
 
+ARG MIGRATION_BACKUP_DIR=/var/lib/radii/backups
+
 ENV NODE_ENV=production \
     SERVER_ADDRESS=0.0.0.0 \
     SERVER_PORT=8080 \
@@ -261,7 +264,8 @@ ENV NODE_ENV=production \
     WG_MANAGE_PEERS=true \
     WG_USE_SUDO=false \
     WG_BIN=/usr/bin/wg \
-    RADIUS_CONFIG_DIR=/etc/raddb
+    RADIUS_CONFIG_DIR=/etc/raddb \
+    MIGRATION_BACKUP_DIR=${MIGRATION_BACKUP_DIR:-/var/lib/radii/backups}
 
 WORKDIR /app/apps/api
 EXPOSE 8080/tcp 8081/tcp 8082/tcp 8083/tcp 51820/udp 1812/udp 1813/udp

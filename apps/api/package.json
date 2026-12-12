@@ -9,6 +9,7 @@
         "typecheck": "tsc --noEmit",
         "db:generate": "drizzle-kit generate",
         "db:migrate": "bun run src/scripts/migrate.ts",
+        "db:reconcile": "bun run src/scripts/reconcileMigrations.ts",
         "wg:reconcile": "bun run src/scripts/reconcileWg.ts"
     },
     "dependencies": {
