@@ -53,8 +53,9 @@ try {
     const expected = await reference.begin(
         'ISOLATION LEVEL REPEATABLE READ READ ONLY',
         async (tx) => {
-            const rows =
-                await tx`SELECT hash, created_at::text AS timestamp FROM drizzle.__drizzle_migrations ORDER BY created_at, id`;
+            const rows = await tx<
+                { hash: string; timestamp: string | null }[]
+            >`SELECT hash, created_at::text AS timestamp FROM drizzle.__drizzle_migrations ORDER BY created_at, id`;
             if (
                 rows.length !== migrations.length ||
                 rows.some(
