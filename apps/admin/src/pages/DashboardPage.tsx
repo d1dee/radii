@@ -1,7 +1,6 @@
 import {
     ActionIcon,
     Badge,
-    Box,
     Card,
     Center,
     Grid,
@@ -11,7 +10,6 @@ import {
     Stack,
     Table,
     Text,
-    Title,
     Tooltip,
 } from '@mantine/core';
 import {
@@ -26,6 +24,7 @@ import {
 import { MdChevronLeft, MdChevronRight, MdRefresh } from 'react-icons/md';
 
 import { DateRangePicker } from '@/components/DateRangePicker';
+import { PageHeader } from '@/components/Layout/PageHeader';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import {
     LoadingContent,
@@ -52,7 +51,6 @@ import {
 } from '@/lib/format';
 import { tableRowNumber, useTablePageSize } from '@/lib/pagination';
 import { useAdminSettings } from '@/lib/settings';
-import classes from './DashboardPage.module.css';
 
 const AreaChart = lazy(() =>
     import('@/components/DashboardCharts').then((charts) => ({
@@ -357,14 +355,10 @@ export default function DashboardPage() {
         <PageLayout
             label='Dashboard page content'
             header={
-                <Box className={classes.header}>
-                    <Stack gap={4} flex={1} miw={0}>
-                        <Title order={3}>Dashboard</Title>
-                        <Text size='sm' c='dimmed'>
-                            Historical network activity and revenue overview for
-                            the selected date range.
-                        </Text>
-                    </Stack>
+                <PageHeader
+                    title='Dashboard'
+                    description='Historical network activity and revenue overview for the selected date range.'
+                >
                     <DateRangePicker
                         timezone={timezone}
                         w='100%'
@@ -375,7 +369,7 @@ export default function DashboardPage() {
                         }}
                         disabled={!loaded}
                     />
-                </Box>
+                </PageHeader>
             }
         >
             <Card withBorder padding='md' radius='md'>

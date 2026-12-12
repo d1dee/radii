@@ -15,12 +15,12 @@ import {
     Title,
     UnstyledButton,
 } from '@mantine/core';
-import { DatePickerInput } from '@mantine/dates';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MdClose, MdSearch } from 'react-icons/md';
 import { useSearchParams } from 'react-router-dom';
 
+import { DateRangePicker } from '@/components/DateRangePicker';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
@@ -42,7 +42,7 @@ import {
 } from '@/lib/api';
 import { useAutoRefresh } from '@/lib/autoRefresh';
 import { warnBackgroundFailure } from '@/lib/clientError';
-import { dayjs } from '@/lib/dayjs';
+import { resolveDateRange, type DateRangeSelection } from '@/lib/dateRange';
 import { useDrawerHistory } from '@/lib/drawerHistory';
 import {
     formatDate,
@@ -111,13 +111,10 @@ export default function PaymentsPage() {
     );
     const [search, setSearch] = useRememberedState(`${stateKey}.search`, '');
     const [debouncedSearch] = useDebouncedValue(search, 300);
-    const [from, setFrom] = useRememberedState<Date | null>(
-        `${stateKey}.from`, null,
-    );
-    const [to, setTo] = useRememberedState<Date | null>(`${stateKey}.to`, null);
     const [dateRange, setDateRange] = useRememberedState<
-        [string | null, string | null]
-    >(`${stateKey}.dateRange`, [null, null]);
+        DateRangeSelection | null
+    >(`${stateKey}.rangeSelection`, null);
+    const timezone = settings.appearance.timezone;
     const [page, setPage] = useState(1);
     const [sortBy, setSortBy] = useRememberedState<PaymentSortKey>(
         `${stateKey}.sortBy`, 'createdAt',
@@ -134,13 +131,14 @@ export default function PaymentsPage() {
                 setLoading(true);
                 setError(null);
             }
+            const range = dateRange ? resolveDateRange(dateRange, timezone) : null;
             const res = await getAdminPayments({
                 status: (status as PackagePaymentStatus) || undefined,
                 type: (packageType as PackageType) || undefined,
                 q: debouncedSearch.trim() || undefined,
                 pppoeAccountId,
-                from: from ? from.toISOString() : undefined,
-                to: to ? dayjs(to).endOf('day').toISOString() : undefined,
+                from: range?.from.toISOString(),
+                to: range?.to.toISOString(),
                 sortBy,
                 sortDirection,
                 page: pageToLoad,
@@ -166,8 +164,8 @@ export default function PaymentsPage() {
             packageType,
             debouncedSearch,
             pppoeAccountId,
-            from,
-            to,
+            dateRange,
+            timezone,
             sortBy,
             sortDirection,
             perPage,
@@ -181,8 +179,8 @@ export default function PaymentsPage() {
         packageType,
         debouncedSearch,
         pppoeAccountId,
-        from,
-        to,
+        dateRange,
+        timezone,
         sortBy,
         sortDirection,
         perPage,
@@ -207,8 +205,8 @@ export default function PaymentsPage() {
                 <Stack gap={4}>
                     <Title order={3}>Payments</Title>
                     <Text size='sm' c='dimmed'>
-                        Every package purchase across your NAS devices — filter
-                        by status, customer, NAS or date range.
+                        Every package purchase across your NAS devices. Filter by
+                        status, customer, NAS or date range.
                     </Text>
                 </Stack>
             }
@@ -292,29 +290,17 @@ export default function PaymentsPage() {
                             PPPoE account
                         </Badge>
                     )}
-                    <DatePickerInput
-                        type='range'
-                        allowSingleDateInRange
-                        aria-label='Payments date range'
-                        placeholder='Date range'
+                    <DateRangePicker
+                        timezone={timezone}
                         value={dateRange}
-                        onChange={(range) => {
-                            setDateRange(range);
-                            if (range[0] && range[1]) {
-                                setFrom(
-                                    dayjs(range[0]).startOf('day').toDate(),
-                                );
-                                setTo(dayjs(range[1]).endOf('day').toDate());
-                            } else if (!range[0] && !range[1]) {
-                                setFrom(null);
-                                setTo(null);
-                            }
-                        }}
-                        valueFormat='DD MMM YYYY'
+                        onChange={setDateRange}
+                        label={null}
                         clearable
+                        aria-label='Payments date range'
                         clearButtonProps={{
                             'aria-label': 'Clear payments date range',
                         }}
+                        disabled={!loaded}
                         w={{ base: '100%', sm: 300 }}
                     />
                 </TableFilters>

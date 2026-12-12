@@ -11,25 +11,47 @@ import classes from './DateRangePicker.module.css';
 
 export type DateRangePickerProps = Pick<
     DatePickerInputProps<'range'>,
-    'label' | 'disabled' | 'w' | 'size' | 'dropdownType' | 'id'
+    | 'label'
+    | 'disabled'
+    | 'w'
+    | 'miw'
+    | 'size'
+    | 'dropdownType'
+    | 'id'
+    | 'aria-label'
+    | 'clearButtonProps'
 > & {
     timezone: string;
-    value: DateRangeSelection;
-    onChange: (value: DateRangeSelection) => void;
-};
+    description?: boolean;
+} & (
+    | {
+          clearable: true;
+          value: DateRangeSelection | null;
+          onChange: (value: DateRangeSelection | null) => void;
+      }
+    | {
+          clearable?: false;
+          value: DateRangeSelection;
+          onChange: (value: DateRangeSelection) => void;
+      }
+);
 
 export function DateRangePicker({
     timezone,
     value,
     onChange,
+    clearable,
     label = 'Date range',
+    description = false,
     ...props
 }: DateRangePickerProps) {
     const presets = getDateRangePresets(timezone);
-    const selectedPreset = 'preset' in value
+    const selectedPreset = value && 'preset' in value
         ? presets.find((item) => item.id === value.preset)
         : undefined;
-    const { dates } = resolveDateRange(value, timezone);
+    const dates: [string | null, string | null] = value
+        ? resolveDateRange(value, timezone).dates
+        : [null, null];
     const [draftRange, setDraftRange] = useState<[
         string | null,
         string | null,
@@ -37,11 +59,16 @@ export function DateRangePicker({
 
     const applyRange = (next: [string | null, string | null]) => {
         setDraftRange(next);
+        if (!next[0] && !next[1]) {
+            if (clearable) onChange(null);
+            setDraftRange(null);
+            return;
+        }
         if (!next[0] || !next[1]) return;
         const range: DateRange = [next[0], next[1]];
-        const preset = presets.find(
-            (item) => item.value[0] === range[0] && item.value[1] === range[1],
-        );
+        // Mantine passes the selected preset tuple unchanged. Date equality
+        // cannot distinguish overlapping presets, such as Sundays' week ranges.
+        const preset = presets.find((item) => item.value === next);
         onChange(preset ? { preset: preset.id } : { range });
         setDraftRange(null);
     };
@@ -51,9 +78,14 @@ export function DateRangePicker({
             {...props}
             type='range'
             label={label}
-            description={`${timezone} - weeks start on Monday`}
+            description={
+                description ? `${timezone} - weeks start on Monday` : undefined
+            }
+            placeholder={clearable ? 'All dates' : 'Select date range'}
+            clearable={clearable}
             value={draftRange ?? dates}
             onChange={applyRange}
+            onDropdownClose={() => setDraftRange(null)}
             presets={presets}
             classNames={{
                 input: classes.input,

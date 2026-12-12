@@ -16,12 +16,12 @@ import {
     Title,
     UnstyledButton,
 } from '@mantine/core';
-import { DatePickerInput } from '@mantine/dates';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdDelete, MdEdit, MdSearch } from 'react-icons/md';
 import { useSearchParams } from 'react-router-dom';
 
+import { DateRangePicker } from '@/components/DateRangePicker';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
@@ -45,7 +45,7 @@ import {
 } from '@/lib/api';
 import { useAutoRefresh } from '@/lib/autoRefresh';
 import { warnBackgroundFailure } from '@/lib/clientError';
-import { dayjs } from '@/lib/dayjs';
+import { resolveDateRange, type DateRangeSelection } from '@/lib/dateRange';
 import { useDrawerHistory } from '@/lib/drawerHistory';
 import {
     formatBytes,
@@ -110,13 +110,10 @@ export default function SessionsPage() {
     const [sortDirection, setSortDirection] = useRememberedState<SortDirection>(
         `${stateKey}.sortDirection`, 'desc',
     );
-    const [from, setFrom] = useRememberedState<Date | null>(
-        `${stateKey}.from`, null,
-    );
-    const [to, setTo] = useRememberedState<Date | null>(`${stateKey}.to`, null);
     const [dateRange, setDateRange] = useRememberedState<
-        [string | null, string | null]
-    >(`${stateKey}.dateRange`, [null, null]);
+        DateRangeSelection | null
+    >(`${stateKey}.rangeSelection`, null);
+    const timezone = settings.appearance.timezone;
 
     const [confirmDisconnect, setConfirmDisconnect] =
         useState<SessionInfo | null>(null);
@@ -134,6 +131,7 @@ export default function SessionsPage() {
                 setLoading(true);
                 setError(null);
             }
+            const range = dateRange ? resolveDateRange(dateRange, timezone) : null;
             const res = await getRadiusSessions({
                 q: debouncedSearch.trim() || undefined,
                 live:
@@ -141,8 +139,8 @@ export default function SessionsPage() {
                         ? undefined
                         : sessionStatus === 'live',
                 sessionType: sessionType ?? undefined,
-                from: from ? from.toISOString() : undefined,
-                to: to ? to.toISOString() : undefined,
+                from: range?.from.toISOString(),
+                to: range?.to.toISOString(),
                 sortBy,
                 sortDirection,
                 page: pageToLoad,
@@ -163,8 +161,8 @@ export default function SessionsPage() {
             debouncedSearch,
             sessionStatus,
             sessionType,
-            from,
-            to,
+            dateRange,
+            timezone,
             sortBy,
             sortDirection,
             perPage,
@@ -177,8 +175,8 @@ export default function SessionsPage() {
         debouncedSearch,
         sessionStatus,
         sessionType,
-        from,
-        to,
+        dateRange,
+        timezone,
         sortBy,
         sortDirection,
         perPage,
@@ -256,15 +254,12 @@ export default function SessionsPage() {
         <PageLayout
             label='Sessions page content'
             header={
-                <Group justify='space-between'>
-                    <Stack gap={4}>
-                        <Title order={3}>Sessions</Title>
-                        <Text size='sm' c='dimmed'>
-                            RADIUS accounting history and currently connected
-                            users.
-                        </Text>
-                    </Stack>
-                </Group>
+                <Stack gap={4}>
+                    <Title order={3}>Sessions</Title>
+                    <Text size='sm' c='dimmed'>
+                        RADIUS accounting history and currently connected users.
+                    </Text>
+                </Stack>
             }
         >
             {!loading && !error && (
@@ -327,27 +322,17 @@ export default function SessionsPage() {
                     ]}
                     w={{ base: '100%', sm: 140 }}
                 />
-                <DatePickerInput
-                    type='range'
-                    allowSingleDateInRange
-                    aria-label='Sessions date range'
-                    placeholder='Date range'
+                <DateRangePicker
+                    timezone={timezone}
                     value={dateRange}
-                    onChange={(range) => {
-                        setDateRange(range);
-                        if (range[0] && range[1]) {
-                            setFrom(dayjs(range[0]).startOf('day').toDate());
-                            setTo(dayjs(range[1]).endOf('day').toDate());
-                        } else if (!range[0] && !range[1]) {
-                            setFrom(null);
-                            setTo(null);
-                        }
-                    }}
-                    valueFormat='DD MMM YYYY'
+                    onChange={setDateRange}
+                    label={null}
                     clearable
+                    aria-label='Sessions date range'
                     clearButtonProps={{
                         'aria-label': 'Clear sessions date range',
                     }}
+                    disabled={!loaded}
                     w={{ base: '100%', sm: 300 }}
                 />
             </TableFilters>

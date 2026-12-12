@@ -4,7 +4,6 @@ import '@mantine/dates/styles.css';
 import { AreaChart, DonutChart } from '@mantine/charts';
 import {
     Badge,
-    Button,
     Card,
     Center,
     Grid,
@@ -13,12 +12,12 @@ import {
     Stack,
     Table,
     Text,
-    Title,
 } from '@mantine/core';
-import { DatePickerInput } from '@mantine/dates';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { DateRangePicker } from '@/components/DateRangePicker';
+import { PageHeader } from '@/components/Layout/PageHeader';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
@@ -30,6 +29,7 @@ import { getAdminReports, type AdminReports } from '@/lib/api';
 import { useAutoRefresh } from '@/lib/autoRefresh';
 import { warnBackgroundFailure } from '@/lib/clientError';
 import { dayjs } from '@/lib/dayjs';
+import { resolveDateRange, type DateRangeSelection } from '@/lib/dateRange';
 import {
     formatBytes,
     formatMoney,
@@ -76,21 +76,14 @@ export default function ReportsPage() {
     const [reports, setReports] = useState<AdminReports | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [from, setFrom] = useRememberedState<Date>(
-        'reports.from',
-        () => dayjs().subtract(30, 'day').startOf('day').toDate(),
-    );
-    const [to, setTo] = useRememberedState<Date>(
-        'reports.to',
-        () => dayjs().endOf('day').toDate(),
-    );
-    const [defaultsApplied, setDefaultsApplied] = useRememberedState(
-        'reports.defaultsApplied', false,
-    );
-    const [dateRange, setDateRange] = useRememberedState<[string | null, string | null]>(
-        'reports.dateRange',
-        () => [dayjs(from).format('YYYY-MM-DD'), dayjs(to).format('YYYY-MM-DD')],
-    );
+    const timezone = settings.appearance.timezone;
+    const [dateRange, setDateRange] =
+        useRememberedState<DateRangeSelection>(
+            'reports.appliedRangeSelection', { preset: 'this-month' },
+        );
+    const { from, to } = resolveDateRange(dateRange, timezone);
+    const fromIso = from.toISOString();
+    const toIso = to.toISOString();
     const [topPackagesPage, setTopPackagesPage] = useState(1);
     const [topUsersPage, setTopUsersPage] = useState(1);
     const [heavyUsersPage, setHeavyUsersPage] = useState(1);
@@ -150,70 +143,31 @@ export default function ReportsPage() {
         ],
     );
 
-    // Waits once for settings so the admin's default range applies to the
-    // initial load; the Apply button drives the rest.
     useEffect(() => {
         if (!loaded) return;
-        if (defaultsApplied) {
-            void load(from, to);
-            return;
-        }
-        const rangeFrom = dayjs()
-            .subtract(settings.dashboard.defaultRangeDays, 'day')
-            .startOf('day')
-            .toDate();
-        const rangeTo = dayjs().endOf('day').toDate();
-        setFrom(rangeFrom);
-        setTo(rangeTo);
-        setDateRange([
-            dayjs(rangeFrom).format('YYYY-MM-DD'),
-            dayjs(rangeTo).format('YYYY-MM-DD'),
-        ]);
-        setDefaultsApplied(true);
-        void load(rangeFrom, rangeTo);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [loaded]);
+        void load(new Date(fromIso), new Date(toIso));
+    }, [loaded, load, fromIso, toIso]);
 
     // Keep the currently selected range up to date on the admin's cadence.
     const autoRefreshData = useCallback(() => {
-        void load(from, to, undefined, true);
-    }, [load, from, to]);
+        const range = resolveDateRange(dateRange, timezone);
+        void load(range.from, range.to, undefined, true);
+    }, [load, dateRange, timezone]);
     useAutoRefresh(autoRefreshData, loaded);
 
-    const apply = () => {
-        if (!dateRange[0] || !dateRange[1]) return;
-        const rangeFrom = dayjs(dateRange[0]).startOf('day').toDate();
-        const rangeTo = dayjs(dateRange[1]).endOf('day').toDate();
+    const applyRange = (selection: DateRangeSelection) => {
+        const { from: rangeFrom, to: rangeTo } = resolveDateRange(
+            selection, timezone,
+        );
         if (rangeFrom.getTime() > rangeTo.getTime()) {
             notifications.show({ color: 'red', message: 'Invalid date range' });
             return;
         }
-        const firstPages = {
-            topPackagesPage: 1,
-            topUsersPage: 1,
-            heavyUsersPage: 1,
-        };
         setTopPackagesPage(1);
         setTopUsersPage(1);
         setHeavyUsersPage(1);
-        setFrom(rangeFrom);
-        setTo(rangeTo);
-        void load(rangeFrom, rangeTo, firstPages);
+        setDateRange(selection);
     };
-
-    useEffect(() => {
-        if (!loaded || !reports) return;
-        void load(from, to);
-        // Each report pager reloads its requested ranked slice.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [
-        topPackagesPage,
-        topUsersPage,
-        heavyUsersPage,
-        topPackagesPerPage,
-        topUsersPerPage,
-        heavyUsersPerPage,
-    ]);
 
     const statusBreakdown = reports
         ? [
@@ -239,39 +193,19 @@ export default function ReportsPage() {
         <PageLayout
             label='Reports page content'
             header={
-                <Group justify='space-between' wrap='wrap'>
-                    <Stack gap={4}>
-                        <Title order={3}>Reports</Title>
-                        <Text size='sm' c='dimmed'>
-                            Revenue, top packages, customers and heaviest
-                            network consumers for a date range.
-                        </Text>
-                    </Stack>
-                    <Group
-                        gap='sm'
-                        align='flex-end'
-                        w={{ base: '100%', sm: 'auto' }}
-                        wrap='nowrap'
-                    >
-                        <DatePickerInput
-                            type='range'
-                            allowSingleDateInRange
-                            label='Date range'
-                            placeholder='Select date range'
-                            value={dateRange}
-                            onChange={setDateRange}
-                            valueFormat='DD MMM YYYY'
-                            w='100%'
-                        />
-                        <Button
-                            onClick={apply}
-                            disabled={!dateRange[0] || !dateRange[1]}
-                            w='200'
-                        >
-                            Apply
-                        </Button>
-                    </Group>
-                </Group>
+                <PageHeader
+                    title='Reports'
+                    description='Revenue, top packages, customers and heaviest network consumers for a date range.'
+                >
+                    <DateRangePicker
+                        timezone={timezone}
+                        value={dateRange}
+                        onChange={applyRange}
+                        disabled={!loaded}
+                        miw={0}
+                        w='100%'
+                    />
+                </PageHeader>
             }
         >
             {loading ? (
