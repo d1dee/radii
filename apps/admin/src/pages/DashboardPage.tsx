@@ -1,11 +1,11 @@
 import {
     ActionIcon,
     Badge,
+    Box,
     Card,
     Center,
     Grid,
     Group,
-    SegmentedControl,
     SimpleGrid,
     Skeleton,
     Stack,
@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { MdChevronLeft, MdChevronRight, MdRefresh } from 'react-icons/md';
 
+import { DateRangePicker } from '@/components/DateRangePicker';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import {
     LoadingContent,
@@ -42,6 +43,7 @@ import {
 } from '@/lib/api';
 import { warnBackgroundFailure } from '@/lib/clientError';
 import { dayjs } from '@/lib/dayjs';
+import { resolveDateRange, type DateRangeSelection } from '@/lib/dateRange';
 import {
     formatBytes,
     formatMoney,
@@ -50,7 +52,7 @@ import {
 } from '@/lib/format';
 import { tableRowNumber, useTablePageSize } from '@/lib/pagination';
 import { useAdminSettings } from '@/lib/settings';
-import { useRememberedState } from '@/lib/tableState';
+import classes from './DashboardPage.module.css';
 
 const AreaChart = lazy(() =>
     import('@/components/DashboardCharts').then((charts) => ({
@@ -80,26 +82,6 @@ const ThroughputChart = lazy(() =>
 
 function ChartFallback({ height = 280 }: { height?: number }) {
     return <LoadingContent height={height} label='Loading chart' />;
-}
-
-const rangePresets = [
-    { label: 'Today', days: 0 },
-    { label: '7d', days: 7 },
-    { label: '30d', days: 30 },
-    { label: '90d', days: 90 },
-];
-
-function presetRange(days: number): { from: Date; to: Date } {
-    return {
-        from:
-            days === 0
-                ? dayjs().startOf('day').toDate()
-                : dayjs()
-                      .subtract(days - 1, 'day')
-                      .startOf('day')
-                      .toDate(),
-        to: dayjs().endOf('day').toDate(),
-    };
 }
 
 function StatCard({
@@ -266,13 +248,13 @@ export default function DashboardPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [usage, setUsage] = useState<NetworkUsage | null>(null);
-    const [rememberedPreset, setPreset] = useRememberedState<string | null>(
-        'dashboard.preset',
-        null,
-    );
-    const preset = rememberedPreset ?? '30d';
-    const [from, setFrom] = useState<Date>(() => presetRange(30).from);
-    const [to, setTo] = useState<Date>(() => presetRange(30).to);
+    const timezone = settings.appearance.timezone;
+    const [dateRange, setDateRange] = useState<DateRangeSelection>({
+        preset: 'this-month',
+    });
+    const { from, to } = resolveDateRange(dateRange, timezone);
+    const fromIso = from.toISOString();
+    const toIso = to.toISOString();
 
     const [topUsersPage, setTopUsersPage] = useState(1);
     const [topUsersPerPage, setTopUsersPerPage] = useTablePageSize(6);
@@ -336,53 +318,20 @@ export default function DashboardPage() {
         [topUsersPage, topUsersPerPage],
     );
 
-    // Initial load waits for the admin's saved settings so their default
-    // date range applies; presets/Apply drive the rest.
-    const initialLoadDone = useRef(false);
     useEffect(() => {
-        if (!loaded || initialLoadDone.current) return;
-        initialLoadDone.current = true;
-        const days =
-            rangePresets.find((p) => p.label === rememberedPreset)?.days ??
-            settings.dashboard.defaultRangeDays;
-        setPreset(rangePresets.find((p) => p.days === days)?.label ?? '30d');
-        const range = presetRange(days);
-        setFrom(range.from);
-        setTo(range.to);
-
-        void loadData(range.from, range.to);
-    }, [loaded, settings, loadData, rememberedPreset, setPreset]);
+        if (!loaded) return;
+        void loadData(new Date(fromIso), new Date(toIso));
+    }, [loaded, loadData, fromIso, toIso]);
 
     const autoRefreshData = useCallback(() => {
-        const days = rangePresets.find((p) => p.label === preset)?.days ?? 30;
-        const range = presetRange(days);
-        setFrom(range.from);
-        setTo(range.to);
+        const range = resolveDateRange(dateRange, timezone);
         void loadData(range.from, range.to, true);
-    }, [loadData, preset]);
+    }, [loadData, dateRange, timezone]);
     useEffect(() => {
         if (!loaded) return;
         const timer = setInterval(autoRefreshData, 10_000);
         return () => clearInterval(timer);
     }, [autoRefreshData, loaded]);
-
-    useEffect(() => {
-        if (!loaded || !reports) return;
-        void loadData(from, to);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [topUsersPage, topUsersPerPage]);
-
-    const applyPreset = (label: string) => {
-        setTopUsersPage(1);
-        setPreset(label);
-        const found = rangePresets.find((p) => p.label === label);
-        if (!found) return;
-        const range = presetRange(found.days);
-        setFrom(range.from);
-        setTo(range.to);
-
-        void loadData(range.from, range.to);
-    };
 
     const statusBreakdown = reports
         ? [
@@ -408,28 +357,25 @@ export default function DashboardPage() {
         <PageLayout
             label='Dashboard page content'
             header={
-                <Group justify='space-between' wrap='wrap'>
-                    <Stack gap={4}>
+                <Box className={classes.header}>
+                    <Stack gap={4} flex={1} miw={0}>
                         <Title order={3}>Dashboard</Title>
                         <Text size='sm' c='dimmed'>
                             Historical network activity and revenue overview for
                             the selected date range.
                         </Text>
                     </Stack>
-                    <Group
-                        gap='sm'
-                        align='flex-end'
-                        w={{ base: '100%', md: 'auto' }}
-                    >
-                        <SegmentedControl
-                            aria-label='Date range preset'
-                            w={{ base: '100%', sm: 'auto' }}
-                            value={preset}
-                            onChange={applyPreset}
-                            data={rangePresets.map((p) => p.label)}
-                        />
-                    </Group>
-                </Group>
+                    <DateRangePicker
+                        timezone={timezone}
+                        w='100%'
+                        value={dateRange}
+                        onChange={(value) => {
+                            setTopUsersPage(1);
+                            setDateRange(value);
+                        }}
+                        disabled={!loaded}
+                    />
+                </Box>
             }
         >
             <Card withBorder padding='md' radius='md'>
