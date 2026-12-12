@@ -64,6 +64,27 @@
             "when": 1796393530864,
             "tag": "0008_b2c_source_binding",
             "breakpoints": true
+        },
+        {
+            "idx": 9,
+            "version": "7",
+            "when": 1797082380000,
+            "tag": "0010_affiliate_domain_recovery",
+            "breakpoints": true
+        },
+        {
+            "idx": 10,
+            "version": "7",
+            "when": 1797082380001,
+            "tag": "0011_affiliate_actor_recovery",
+            "breakpoints": true
+        },
+        {
+            "idx": 11,
+            "version": "7",
+            "when": 1797082380002,
+            "tag": "0012_payment_feature_recovery",
+            "breakpoints": true
         }
     ]
 }
