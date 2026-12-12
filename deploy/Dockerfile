@@ -8,8 +8,9 @@
 # RADIUS_REST_API_KEY as the API. Preserve the SQL queries and tenant policies.
 # Run with --cap-add=NET_ADMIN; the host kernel must support WireGuard.
 # Put the reverse proxy on the same Docker network: API 8080, admin 8081,
-# hotspot 8082, PPPoE 8083.
+# hotspot 8082, PPPoE 8083, optional affiliate portal 8084.
 # Set PPPOE_PORTAL_URL to the public canonical PPPoE URL (including scheme).
+# Set AFFILIATE_PORTAL_URL to start the optional affiliate portal.
 FROM fedora:44 AS base
 
 ARG BUN_VERSION=1.4.5
@@ -37,6 +38,7 @@ COPY package.json ./
 COPY apps/admin/package.json ./apps/admin/package.json
 COPY apps/hotspot/package.json ./apps/hotspot/package.json
 COPY apps/ppoe/package.json ./apps/ppoe/package.json
+COPY apps/affiliates/package.json ./apps/affiliates/package.json
 COPY apps/shared/package.json ./apps/shared/package.json
 COPY apps/ui/package.json ./apps/ui/package.json
 
@@ -45,6 +47,7 @@ RUN bun install
 COPY apps/admin ./apps/admin
 COPY apps/hotspot ./apps/hotspot
 COPY apps/ppoe ./apps/ppoe
+COPY apps/affiliates ./apps/affiliates
 COPY apps/shared ./apps/shared
 COPY apps/ui ./apps/ui
 
@@ -56,9 +59,11 @@ RUN VITE_API_URL="$VITE_API_URL" VITE_APP_PORT=8081 bun --bun run --cwd apps/adm
     && VITE_API_URL="$VITE_API_URL" VITE_APP_PORT=8082 bun --bun run --cwd apps/hotspot build \
     && VITE_API_URL="$VITE_API_URL" VITE_APP_PORT=8083 VITE_PORTAL_URL=http://localhost:8083 \
         bun --bun run --cwd apps/ppoe build \
+    && VITE_API_URL="$VITE_API_URL" VITE_APP_PORT=8084 bun --bun run --cwd apps/affiliates build \
     && bun build apps/admin/server.ts --target=bun --outfile=apps/admin/server.js \
     && bun build apps/hotspot/server.ts --target=bun --outfile=apps/hotspot/server.js \
-    && bun build apps/ppoe/server.ts --target=bun --outfile=apps/ppoe/server.js
+    && bun build apps/ppoe/server.ts --target=bun --outfile=apps/ppoe/server.js \
+    && bun build apps/affiliates/server.ts --target=bun --outfile=apps/affiliates/server.js
 
 FROM base AS runtime
 
@@ -77,9 +82,11 @@ COPY --chmod=755 deploy/radius/create-certificates.sh /usr/local/bin/radii-creat
 COPY --from=frontend-build /app/apps/admin/dist ./apps/admin/dist
 COPY --from=frontend-build /app/apps/hotspot/dist ./apps/hotspot/dist
 COPY --from=frontend-build /app/apps/ppoe/dist ./apps/ppoe/dist
+COPY --from=frontend-build /app/apps/affiliates/dist ./apps/affiliates/dist
 COPY --from=frontend-build /app/apps/admin/server.js ./apps/admin/server.js
 COPY --from=frontend-build /app/apps/hotspot/server.js ./apps/hotspot/server.js
 COPY --from=frontend-build /app/apps/ppoe/server.js ./apps/ppoe/server.js
+COPY --from=frontend-build /app/apps/affiliates/server.js ./apps/affiliates/server.js
 
 RUN <<'BUILD'
 
@@ -89,6 +96,7 @@ set -Eeuo pipefail
 
 api_pid=
 radius_pid=
+affiliate_pid=
 frontend_pids=()
 wg_started=false
 stage=configuration
@@ -104,11 +112,13 @@ cleanup() {
     local status=$?
     trap - EXIT INT TERM ERR
     log "Stopping services (container exit $status)"
+    [[ -z "$affiliate_pid" ]] || kill -TERM "$affiliate_pid" 2>/dev/null || true
     for pid in "${frontend_pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
     [[ -z "$radius_pid" ]] || kill -TERM "$radius_pid" 2>/dev/null || true
     [[ -z "$api_pid" ]] || kill -TERM "$api_pid" 2>/dev/null || true
     [[ -z "$radius_pid" ]] || wait "$radius_pid" 2>/dev/null || true
     [[ -z "$api_pid" ]] || wait "$api_pid" 2>/dev/null || true
+    [[ -z "$affiliate_pid" ]] || wait "$affiliate_pid" 2>/dev/null || true
     for pid in "${frontend_pids[@]}"; do wait "$pid" 2>/dev/null || true; done
     if [[ "$wg_started" == true ]]; then
         wg-quick down "/etc/wireguard/${WG_IFACE}.conf" || true
@@ -232,25 +242,44 @@ frontend_pids+=("$!")
 printf '%s\n' "${frontend_pids[@]}" > /run/radii-frontends.pid
 log "Frontend PIDs: admin=${frontend_pids[0]}, hotspot=${frontend_pids[1]}, PPPoE=${frontend_pids[2]}"
 
-# An unexpected exit of any server stops the container for restart policies.
+supervised_pids=("$api_pid" "$radius_pid" "${frontend_pids[@]}")
+if [[ -n "${AFFILIATE_PORTAL_URL:-}" ]]; then
+    SERVER_ADDRESS=0.0.0.0 SERVER_PORT=8084 SERVER_PUBLIC_URL="$AFFILIATE_PORTAL_URL" \
+        bun run --cwd /app/apps/affiliates server.js &
+    affiliate_pid=$!
+    supervised_pids+=("$affiliate_pid")
+    log "Optional affiliate portal started on port 8084 with PID $affiliate_pid"
+else
+    log 'WARNING: AFFILIATE_PORTAL_URL is unset; optional affiliate portal is disabled'
+fi
+
+# Only critical service exits stop the container for restart policies.
 stage=supervision
 log 'All servers launched; Docker healthcheck will verify readiness'
-status=0
-exited_pid=
-wait -n -p exited_pid "$api_pid" "$radius_pid" "${frontend_pids[@]}" || status=$?
-service=unknown
-case "${exited_pid:-}" in
-    "$api_pid") service=API ;;
-    "$radius_pid") service=FreeRADIUS ;;
-    "${frontend_pids[0]}") service=admin ;;
-    "${frontend_pids[1]}") service=hotspot ;;
-    "${frontend_pids[2]}") service=PPPoE ;;
-esac
-log "ERROR: $service exited unexpectedly (PID ${exited_pid:-unknown}, exit $status); inspect preceding service logs"
-if [[ "$status" == 0 ]]; then
-    status=1
-fi
-exit "$status"
+while true; do
+    status=0
+    exited_pid=
+    wait -n -p exited_pid "${supervised_pids[@]}" || status=$?
+    if [[ -n "$affiliate_pid" && "${exited_pid:-}" == "$affiliate_pid" ]]; then
+        log "WARNING: optional affiliate portal exited (PID $affiliate_pid, exit $status); critical services remain running"
+        affiliate_pid=
+        supervised_pids=("$api_pid" "$radius_pid" "${frontend_pids[@]}")
+        continue
+    fi
+    service=unknown
+    case "${exited_pid:-}" in
+        "$api_pid") service=API ;;
+        "$radius_pid") service=FreeRADIUS ;;
+        "${frontend_pids[0]}") service=admin ;;
+        "${frontend_pids[1]}") service=hotspot ;;
+        "${frontend_pids[2]}") service=PPPoE ;;
+    esac
+    log "ERROR: $service exited unexpectedly (PID ${exited_pid:-unknown}, exit $status); inspect preceding service logs"
+    if [[ "$status" == 0 ]]; then
+        status=1
+    fi
+    exit "$status"
+done
 SCRIPT
 chmod 755 /usr/local/bin/radii-entrypoint
 BUILD
@@ -268,7 +297,7 @@ ENV NODE_ENV=production \
     MIGRATION_BACKUP_DIR=${MIGRATION_BACKUP_DIR:-/var/lib/radii/backups}
 
 WORKDIR /app/apps/api
-EXPOSE 8080/tcp 8081/tcp 8082/tcp 8083/tcp 51820/udp 1812/udp 1813/udp
+EXPOSE 8080/tcp 8081/tcp 8082/tcp 8083/tcp 8084/tcp 51820/udp 1812/udp 1813/udp
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
     CMD curl --fail --silent --max-time 3 "http://127.0.0.1:${SERVER_PORT}/health" >/dev/null \
