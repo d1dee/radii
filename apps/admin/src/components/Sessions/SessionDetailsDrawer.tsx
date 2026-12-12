@@ -17,7 +17,8 @@ import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { MdDelete, MdEdit } from 'react-icons/md';
+import { MdDelete, MdEdit, MdHistory } from 'react-icons/md';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 
 import {
     getAdminSession,
@@ -568,9 +569,11 @@ export function SessionDetailsDrawer({
                                 labelPosition='left'
                             />
                             {auditItems.length === 0 ? (
-                                <Text size='sm' c='dimmed'>
-                                    No lifecycle or accounting history recorded.
-                                </Text>
+                                <AccountingEmptyState
+                                    icon={<MdHistory size={28} aria-hidden />}
+                                    title='No activation history'
+                                    description='No lifecycle events or accounting usage have been recorded for this activation.'
+                                />
                             ) : (
                                 <Stack gap='xs'>
                                     {auditItems.map((item) => {

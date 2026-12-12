@@ -1,5 +1,6 @@
 import classes from '@/components/Accounting/Accounting.module.css';
 import {
+    AccountingEmptyState,
     AccountingRow,
     AccountingTable,
 } from '@/components/Accounting/AccountingTable';
@@ -27,6 +28,7 @@ import {
 } from '@mantine/core';
 import Fuse from 'fuse.js';
 import { useDeferredValue, useEffect, useState } from 'react';
+import { MdPeople } from 'react-icons/md';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 export default function AffiliateAccountingPage() {
@@ -211,7 +213,21 @@ function AffiliateDirectory() {
                     }}
                     page={currentPage}
                     onPage={setPage}
-                    empty='No affiliates match. Create an affiliate to begin.'
+                    empty={
+                        <AccountingEmptyState
+                            icon={<MdPeople size={28} aria-hidden />}
+                            title={
+                                affiliates.length === 0
+                                    ? 'No affiliates yet'
+                                    : 'No affiliates match'
+                            }
+                            description={
+                                affiliates.length === 0
+                                    ? 'Create an affiliate to begin managing commission agreements and withdrawals.'
+                                    : 'Try a different search or status filter to find affiliates.'
+                            }
+                        />
+                    }
                     label='Affiliates table'
                 >
                     {filtered

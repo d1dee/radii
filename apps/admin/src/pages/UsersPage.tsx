@@ -32,10 +32,12 @@ import {
     MdContentCopy,
     MdEdit,
     MdFlag,
+    MdPeople,
     MdSearch,
     MdSpeed,
 } from 'react-icons/md';
 
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
@@ -681,9 +683,11 @@ export default function UsersPage() {
             ) : error ? (
                 <Text c='red'>{error}</Text>
             ) : !data || data.users.length === 0 ? (
-                <Text c='dimmed' py='xl' ta='center'>
-                    No users match.
-                </Text>
+                <AccountingEmptyState
+                    icon={<MdPeople size={28} aria-hidden />}
+                    title='No users match'
+                    description='Try adjusting your search or filters to find users.'
+                />
             ) : (
                 <>
                     <PageTableScrollContainer
@@ -1015,9 +1019,11 @@ export default function UsersPage() {
                             <ResourceLoader label='Loading bandwidth session details' />
                         </Center>
                     ) : !bandwidthSessionId ? (
-                        <Text size='sm' c='dimmed'>
-                            This customer has no live sessions to adjust.
-                        </Text>
+                        <AccountingEmptyState
+                            icon={<MdSpeed size={28} aria-hidden />}
+                            title='No live sessions'
+                            description='This customer has no live sessions to adjust.'
+                        />
                     ) : bandwidthDetail?.session.radacctId === bandwidthSessionId ? (
                         <SessionAdjustmentControls
                             key={bandwidthDetail.session.radacctId}

@@ -22,10 +22,11 @@ import { schemaResolver, useForm } from '@mantine/form';
 import { useDebouncedValue } from '@mantine/hooks';
 import { generateSetupScriptSchema } from '@shared/index';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MdAdd, MdDelete, MdEdit, MdSearch, MdTerminal } from 'react-icons/md';
+import { MdAdd, MdDelete, MdEdit, MdRouter, MdSearch, MdTerminal } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { NasDetailsDrawer } from '@/components/NasDevices/NasDetailsDrawer';
@@ -447,11 +448,19 @@ export default function NasDevicesPage() {
             ) : error ? (
                 <Text c='red'>{error}</Text>
             ) : devices.length === 0 ? (
-                <Text c='dimmed' py='xl' ta='center'>
-                    {debouncedSearch || status || connection
-                        ? 'No devices match.'
-                        : 'No NAS devices yet. Add one to get started.'}
-                </Text>
+                <AccountingEmptyState
+                    icon={<MdRouter size={28} aria-hidden />}
+                    title={
+                        debouncedSearch || status || connection
+                            ? 'No devices match'
+                            : 'No NAS devices yet'
+                    }
+                    description={
+                        debouncedSearch || status || connection
+                            ? 'Try adjusting your search or filters to find devices.'
+                            : 'Add a NAS device to get started.'
+                    }
+                />
             ) : (
                 <PageTableScrollContainer
                     minWidth={1200}

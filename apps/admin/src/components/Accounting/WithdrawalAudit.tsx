@@ -20,6 +20,7 @@ import { getWithdrawal, type WithdrawalDetail } from '@/lib/accountingApi';
 import { accountingMoney } from '@/lib/accountingMoney';
 import { formatDateTime } from '@/lib/format';
 import classes from './Accounting.module.css';
+import { AccountingEmptyState } from './AccountingTable';
 
 function AuditField({
     label,
@@ -264,11 +265,11 @@ export function WithdrawalAudit({
                                 </Text>
                             </Group>
                             {data.events.length === 0 ? (
-                                <Card withBorder radius='md' padding='lg'>
-                                    <Text size='sm' c='dimmed' ta='center'>
-                                        No audit events returned.
-                                    </Text>
-                                </Card>
+                                <AccountingEmptyState
+                                    icon={<MdHistory size={28} aria-hidden />}
+                                    title='No audit events yet'
+                                    description='No audit events were returned for this withdrawal.'
+                                />
                             ) : (
                                 <Timeline bulletSize={12} lineWidth={2}>
                                     {[...data.events]

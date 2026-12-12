@@ -17,10 +17,11 @@ import {
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MdClose, MdSearch } from 'react-icons/md';
+import { MdClose, MdSearch, MdPayments } from 'react-icons/md';
 import { useSearchParams } from 'react-router-dom';
 
 import { DateRangePicker } from '@/components/DateRangePicker';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
@@ -312,9 +313,11 @@ export default function PaymentsPage() {
             ) : error ? (
                 <Text c='red'>{error}</Text>
             ) : !data || data.payments.length === 0 ? (
-                <Text c='dimmed' py='xl' ta='center'>
-                    No payments match.
-                </Text>
+                <AccountingEmptyState
+                    icon={<MdPayments size={28} aria-hidden />}
+                    title='No payments match'
+                    description='Try adjusting your search, filters, or date range to find payments.'
+                />
             ) : (
                 <>
                     <PageTableScrollContainer

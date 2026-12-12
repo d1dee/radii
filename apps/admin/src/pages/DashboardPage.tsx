@@ -21,9 +21,10 @@ import {
     useState,
     type ReactNode,
 } from 'react';
-import { MdChevronLeft, MdChevronRight, MdRefresh } from 'react-icons/md';
+import { MdChevronLeft, MdChevronRight, MdPeople, MdRefresh } from 'react-icons/md';
 
 import { DateRangePicker } from '@/components/DateRangePicker';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { PageHeader } from '@/components/Layout/PageHeader';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import {
@@ -620,9 +621,11 @@ export default function DashboardPage() {
                                     Top customers
                                 </Text>
                                 {reports.topUsers.items.length === 0 ? (
-                                    <Text size='sm' c='dimmed'>
-                                        No paid purchases in this range.
-                                    </Text>
+                                    <AccountingEmptyState
+                                        icon={<MdPeople size={28} aria-hidden />}
+                                        title='No top customers in this range'
+                                        description='No paid purchases were recorded in the selected date range.'
+                                    />
                                 ) : (
                                     <PageTableScrollContainer
                                         minWidth={380}

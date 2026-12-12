@@ -38,10 +38,14 @@ import {
     MdDelete,
     MdEdit,
     MdFlag,
+    MdHistory,
+    MdInventory2,
+    MdKey,
     MdLockReset,
     MdOpenInNew,
     MdPowerSettingsNew,
     MdRefresh,
+    MdPayments,
     MdSwapHoriz,
     MdVisibility,
     MdVisibilityOff,
@@ -50,6 +54,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import { PaymentRefCell } from '@/components/Payments/PaymentRefCell';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import {
     BANDWIDTH_UNITS,
@@ -1143,9 +1148,11 @@ export function UserDetailsDrawer({
                                     labelPosition='left'
                                 />
                                 {detail.flags.length === 0 ? (
-                                    <Text size='sm' c='dimmed'>
-                                        No flags on this user.
-                                    </Text>
+                                    <AccountingEmptyState
+                                        icon={<MdFlag size={28} aria-hidden />}
+                                        title='No flags'
+                                        description='No flags have been added to this customer.'
+                                    />
                                 ) : (
                                     <Stack gap='xs'>
                                         {detail.flags.map((flag) => (
@@ -1213,9 +1220,11 @@ export function UserDetailsDrawer({
                                     <ResourceLoader label='Loading user activations' />
                                 </Center>
                             ) : activations.length === 0 ? (
-                                <Text size='sm' c='dimmed'>
-                                    No package activations yet.
-                                </Text>
+                                <AccountingEmptyState
+                                    icon={<MdInventory2 size={28} aria-hidden />}
+                                    title='No package activations'
+                                    description='Package activations for this customer will appear here.'
+                                />
                             ) : (
                                 <Table.ScrollContainer
                                     minWidth={780}
@@ -1595,9 +1604,11 @@ export function UserDetailsDrawer({
                                     <ResourceLoader label='Loading user payments' />
                                 </Center>
                             ) : payments.length === 0 ? (
-                                <Text size='sm' c='dimmed'>
-                                    No payments yet.
-                                </Text>
+                                <AccountingEmptyState
+                                    icon={<MdPayments size={28} aria-hidden />}
+                                    title='No payments yet'
+                                    description='Payments recorded for this customer will appear here.'
+                                />
                             ) : (
                                 <Table.ScrollContainer
                                     minWidth={680}
@@ -1711,14 +1722,17 @@ export function UserDetailsDrawer({
                         <Tabs.Panel value='pppoe' pt='md'>
                             {detail.activations.pppoe === 0 &&
                             detail.pppoeAccounts.length === 0 ? (
-                                <Text size='sm' c='dimmed'>
-                                    This customer has no PPPoE history.
-                                </Text>
+                                <AccountingEmptyState
+                                    icon={<MdHistory size={28} aria-hidden />}
+                                    title='No PPPoE history'
+                                    description='This customer has no PPPoE activations or provisioned accounts.'
+                                />
                             ) : detail.pppoeAccounts.length === 0 ? (
-                                <Text size='sm' c='dimmed'>
-                                    No PPPoE account credentials have been
-                                    provisioned.
-                                </Text>
+                                <AccountingEmptyState
+                                    icon={<MdKey size={28} aria-hidden />}
+                                    title='No PPPoE credentials'
+                                    description='This customer has PPPoE activation history, but no account credentials have been provisioned.'
+                                />
                             ) : (
                                 <Stack gap='md'>
                                     {detail.pppoeAccounts.map((account) => {

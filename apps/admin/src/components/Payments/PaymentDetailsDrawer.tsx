@@ -16,6 +16,8 @@ import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
+import { MdHistory } from 'react-icons/md';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 
 import {
     getAdminPayment,
@@ -415,7 +417,11 @@ export function PaymentDetailsDrawer({
                         fields are hidden.
                     </Text>
                     {payment.events.length === 0 ? (
-                        <Text c='dimmed'>No provider events recorded.</Text>
+                        <AccountingEmptyState
+                            icon={<MdHistory size={28} aria-hidden />}
+                            title='No provider events'
+                            description='Provider events recorded for this payment will appear here.'
+                        />
                     ) : (
                         <Timeline
                             active={payment.events.length}

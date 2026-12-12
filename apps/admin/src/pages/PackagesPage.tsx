@@ -21,6 +21,7 @@ import {
     MdAdd,
     MdArchive,
     MdEdit,
+    MdInventory2,
     MdPreview,
     MdRestore,
     MdSearch,
@@ -28,6 +29,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import { PackageDetailsDrawer } from '@/components/Packages/PackageDetailsDrawer';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
@@ -395,14 +397,25 @@ export default function PackagesPage() {
                 ) : error ? (
                     <Text c='red'>{error}</Text>
                 ) : packages.length === 0 ? (
-                    <Text c='dimmed' py='xl' ta='center'>
-                        {debouncedSearch ||
-                        typeFilter ||
-                        categoryFilter.length > 0 ||
-                        archived !== 'current'
-                            ? 'No packages match.'
-                            : 'No packages yet.'}
-                    </Text>
+                    <AccountingEmptyState
+                        icon={<MdInventory2 size={28} aria-hidden />}
+                        title={
+                            debouncedSearch ||
+                            typeFilter ||
+                            categoryFilter.length > 0 ||
+                            archived !== 'current'
+                                ? 'No packages match'
+                                : 'No packages yet'
+                        }
+                        description={
+                            debouncedSearch ||
+                            typeFilter ||
+                            categoryFilter.length > 0 ||
+                            archived !== 'current'
+                                ? 'Try adjusting your search or filters to find packages.'
+                                : 'Add a package to make it available to customers.'
+                        }
+                    />
                 ) : (
                     <PageTableScrollContainer
                         minWidth={980}

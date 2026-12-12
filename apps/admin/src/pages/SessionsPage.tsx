@@ -18,10 +18,11 @@ import {
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MdDelete, MdEdit, MdSearch } from 'react-icons/md';
+import { MdDelete, MdEdit, MdSearch, MdNetworkCheck } from 'react-icons/md';
 import { useSearchParams } from 'react-router-dom';
 
 import { DateRangePicker } from '@/components/DateRangePicker';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { PageLayout } from '@/components/Layout/PageLayout';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
@@ -344,9 +345,11 @@ export default function SessionsPage() {
             ) : error ? (
                 <Text c='red'>{error}</Text>
             ) : sessions.length === 0 ? (
-                <Text c='dimmed' py='xl' ta='center'>
-                    No sessions match.
-                </Text>
+                <AccountingEmptyState
+                    icon={<MdNetworkCheck size={28} aria-hidden />}
+                    title='No sessions match'
+                    description='Try adjusting your search, filters, or date range to find sessions.'
+                />
             ) : (
                 <PageTableScrollContainer
                     minWidth={1200}

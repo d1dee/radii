@@ -2,7 +2,9 @@ import '@mantine/charts/styles.css';
 
 import { BarChart } from '@mantine/charts';
 import { Card, Group, Text } from '@mantine/core';
+import { MdPayments } from 'react-icons/md';
 
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import type { AdminReports } from '@/lib/api';
 import { dayjs } from '@/lib/dayjs';
 import { formatMoney } from '@/lib/format';
@@ -37,9 +39,11 @@ export function RevenueTimelineChart({
                 </Text>
             </Group>
             {!hasPaidPurchases ? (
-                <Text size='sm' c='dimmed' py='xl'>
-                    No paid purchases in this range.
-                </Text>
+                <AccountingEmptyState
+                    icon={<MdPayments size={28} aria-hidden />}
+                    title='No earnings in this range'
+                    description='No paid purchases were recorded in the selected date range. Try selecting another range.'
+                />
             ) : (
                 <BarChart
                     h={280}

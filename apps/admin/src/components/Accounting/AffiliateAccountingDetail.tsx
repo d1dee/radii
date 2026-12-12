@@ -457,10 +457,11 @@ export function AffiliateAccountingDetail({
                         </Text>
                         <Stack gap='sm' aria-label='Affiliate balances'>
                             {data.statement.balances.length === 0 ? (
-                                <Alert color='gray'>
-                                    No earnings yet. Balances appear after
-                                    eligible confirmed collections.
-                                </Alert>
+                                <AccountingEmptyState
+                                    icon={<MdPayments size={28} aria-hidden />}
+                                    title='No earnings yet'
+                                    description='Balances appear after eligible confirmed collections.'
+                                />
                             ) : (
                                 data.statement.balances.map((balance) => (
                                     <Card withBorder key={balance.currency}>
@@ -691,7 +692,18 @@ export function AffiliateAccountingDetail({
                                             total={data.withdrawals.total}
                                             page={withdrawalPage}
                                             onPage={setWithdrawalPage}
-                                            empty='No withdrawal requests.'
+                                            empty={
+                                                <AccountingEmptyState
+                                                    icon={
+                                                        <MdPayments
+                                                            size={28}
+                                                            aria-hidden
+                                                        />
+                                                    }
+                                                    title='No withdrawals yet'
+                                                    description='Withdrawal requests will appear here when they are submitted.'
+                                                />
+                                            }
                                             label='Withdrawals table'
                                         >
                                             {data.withdrawals.items.map(

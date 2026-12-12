@@ -27,7 +27,6 @@ import {
     Textarea,
     TextInput,
     ThemeIcon,
-    Title,
     UnstyledButton,
 } from '@mantine/core';
 import { useEffect, useId, useState } from 'react';
@@ -43,6 +42,7 @@ import {
     MdWallet,
 } from 'react-icons/md';
 import classes from './Accounting.module.css';
+import { AccountingEmptyState } from './AccountingTable';
 
 type Action =
     | { kind: 'link' }
@@ -309,12 +309,16 @@ export function AffiliatePortalAccess({
                                         ))}
                                     </SimpleGrid>
                                 ) : (
-                                    <Text size='sm' c='dimmed'>
-                                        No external login can access this
-                                        affiliate's accounting records. Link a
-                                        registered, email-verified identity to
-                                        grant access.
-                                    </Text>
+                                    <AccountingEmptyState
+                                        icon={
+                                            <MdManageAccounts
+                                                size={28}
+                                                aria-hidden
+                                            />
+                                        }
+                                        title='No portal access linked'
+                                        description="No external login can access this affiliate's accounting records. Link a registered, email-verified identity to grant access."
+                                    />
                                 )}
                                 {affiliate.status === 'archived' && (
                                     <Alert color='orange' mt='md'>
@@ -549,30 +553,11 @@ export function AffiliatePortalAccess({
                                     </Collapse>
                                 </>
                             ) : (
-                                <Stack
-                                    align='center'
-                                    gap='sm'
-                                    py='xl'
-                                    px='lg'
-                                    ta='center'
-                                >
-                                    <ThemeIcon
-                                        size={56}
-                                        radius='md'
-                                        variant='light'
-                                        color='blue'
-                                    >
-                                        <MdWallet size={28} aria-hidden />
-                                    </ThemeIcon>
-                                    <Title order={4}>
-                                        No payout destination submitted
-                                    </Title>
-                                    <Text size='sm' c='dimmed' maw={360}>
-                                        The linked affiliate must submit an
-                                        M-Pesa number or bank account in the
-                                        portal before it can be approved.
-                                    </Text>
-                                </Stack>
+                                <AccountingEmptyState
+                                    icon={<MdWallet size={28} aria-hidden />}
+                                    title='No payout destination submitted'
+                                    description='The linked affiliate must submit an M-Pesa number or bank account in the portal before it can be approved.'
+                                />
                             )}
                             <Collapse
                                 expanded={!profile || destinationExpanded}

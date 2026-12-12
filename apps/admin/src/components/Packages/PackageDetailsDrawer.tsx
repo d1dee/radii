@@ -17,10 +17,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
     MdArchive,
     MdEdit,
+    MdPayments,
     MdRestore,
 } from 'react-icons/md';
 
 import { TablePagination } from '@/components/TablePagination';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import {
     getAdminPackage,
@@ -465,7 +467,11 @@ export function PackageDetailsDrawer({
                     />
 
                     {analytics.recentPayments.payments.length === 0 ? (
-                        <Text c='dimmed'>No payments yet.</Text>
+                        <AccountingEmptyState
+                            icon={<MdPayments size={28} aria-hidden />}
+                            title='No payments yet'
+                            description='Payments recorded for this package will appear here.'
+                        />
                     ) : (
                         <Table.ScrollContainer
                             minWidth={560}

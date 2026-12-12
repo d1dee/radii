@@ -15,7 +15,9 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { MdInventory2, MdPeople, MdDataUsage, MdPayments } from 'react-icons/md';
 
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { DateRangePicker } from '@/components/DateRangePicker';
 import { PageHeader } from '@/components/Layout/PageHeader';
 import { PageLayout } from '@/components/Layout/PageLayout';
@@ -260,9 +262,11 @@ export default function ReportsPage() {
                                         Daily revenue
                                     </Text>
                                     {reports.daily.length === 0 ? (
-                                        <Text size='sm' c='dimmed'>
-                                            No payments in this range.
-                                        </Text>
+                                        <AccountingEmptyState
+                                            icon={<MdPayments size={28} aria-hidden />}
+                                            title='No revenue in this range'
+                                            description='No payments were recorded in the selected date range. Try selecting another range.'
+                                        />
                                     ) : (
                                         <AreaChart
                                             h={280}
@@ -295,9 +299,11 @@ export default function ReportsPage() {
                                     {statusBreakdown.every(
                                         (s) => s.value === 0,
                                     ) ? (
-                                        <Text size='sm' c='dimmed'>
-                                            No payments in this range.
-                                        </Text>
+                                        <AccountingEmptyState
+                                            icon={<MdPayments size={28} aria-hidden />}
+                                            title='No payments in this range'
+                                            description='Payment statuses will appear here when payments are recorded in the selected date range.'
+                                        />
                                     ) : (
                                         <Center>
                                             <DonutChart
@@ -339,9 +345,11 @@ export default function ReportsPage() {
                                         Top packages by revenue
                                     </Text>
                                     {reports.topPackages.items.length === 0 ? (
-                                        <Text size='sm' c='dimmed'>
-                                            No paid purchases in this range.
-                                        </Text>
+                                        <AccountingEmptyState
+                                            icon={<MdInventory2 size={28} aria-hidden />}
+                                            title='No package revenue in this range'
+                                            description='No paid purchases were recorded in the selected date range.'
+                                        />
                                     ) : (
                                         <PageTableScrollContainer
                                             minWidth={560}
@@ -445,9 +453,11 @@ export default function ReportsPage() {
                                         Top customers by spend
                                     </Text>
                                     {reports.topUsers.items.length === 0 ? (
-                                        <Text size='sm' c='dimmed'>
-                                            No paid purchases in this range.
-                                        </Text>
+                                        <AccountingEmptyState
+                                            icon={<MdPeople size={28} aria-hidden />}
+                                            title='No customer spending in this range'
+                                            description='No paid purchases were recorded in the selected date range.'
+                                        />
                                     ) : (
                                         <PageTableScrollContainer
                                             minWidth={500}
@@ -538,9 +548,11 @@ export default function ReportsPage() {
                                         Heaviest consumers (RADIUS accounting)
                                     </Text>
                                     {reports.heavyUsers.items.length === 0 ? (
-                                        <Text size='sm' c='dimmed'>
-                                            No sessions in this range.
-                                        </Text>
+                                        <AccountingEmptyState
+                                            icon={<MdDataUsage size={28} aria-hidden />}
+                                            title='No usage in this range'
+                                            description='No sessions were recorded in the selected date range.'
+                                        />
                                     ) : (
                                         <PageTableScrollContainer
                                             minWidth={640}

@@ -34,10 +34,11 @@ import {
 } from '@mantine/core';
 import { upperFirstCase } from '@radii/shared';
 import { useEffect, useState } from 'react';
-import { MdArrowBack, MdDragIndicator, MdSave } from 'react-icons/md';
+import { MdArrowBack, MdDragIndicator, MdInventory2, MdPreview, MdRouter, MdSave } from 'react-icons/md';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import {
     getAllAdminPackages,
@@ -509,13 +510,17 @@ export default function PackagePortalPage() {
                     {error}
                 </Alert>
             ) : nasDevices.length === 0 ? (
-                <Alert color='blue' title='No NAS devices available'>
-                    Add a NAS device before previewing this portal.
-                </Alert>
+                <AccountingEmptyState
+                    icon={<MdRouter size={28} aria-hidden />}
+                    title='No NAS devices available'
+                    description='Add a NAS device before previewing this portal.'
+                />
             ) : layout.length === 0 ? (
-                <Alert color='blue' title={`No ${type} packages`}>
-                    Add packages before arranging this portal.
-                </Alert>
+                <AccountingEmptyState
+                    icon={<MdInventory2 size={28} aria-hidden />}
+                    title={`No ${type} packages`}
+                    description='Add packages before arranging this portal.'
+                />
             ) : (
                 <DndContext
                     sensors={sensors}
@@ -535,9 +540,11 @@ export default function PackagePortalPage() {
                                 </Group>
 
                                 {canvasLayout.length === 0 ? (
-                                    <Alert color='blue' title='No packages available'>
-                                        No {type} packages are linked to this NAS.
-                                    </Alert>
+                                    <AccountingEmptyState
+                                        icon={<MdPreview size={28} aria-hidden />}
+                                        title='No packages to preview'
+                                        description={`No ${type} packages are linked to this NAS.`}
+                                    />
                                 ) : (
                                     <>
                                         <SortableContext

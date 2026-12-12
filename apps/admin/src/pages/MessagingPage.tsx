@@ -24,10 +24,11 @@ import {
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { useEffect, useRef, useState } from 'react';
-import { MdCheck, MdDoneAll, MdMoreVert, MdSchedule } from 'react-icons/md';
+import { MdCheck, MdDoneAll, MdMoreVert, MdSchedule, MdMessage } from 'react-icons/md';
 import { Link } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { CustomerPickerProvider } from '@/components/Packages/customerPicker';
 import { RecipientPhoneInput } from '@/components/RecipientPhoneInput';
@@ -1067,13 +1068,17 @@ function MessagingPageContent() {
                                     </Stack>
                                 </ScrollArea.Autosize>
                             </>
+                        ) : !outboxError && outbox ? (
+                            <AccountingEmptyState
+                                icon={<MdMessage size={28} aria-hidden />}
+                                title='No recent messages queued'
+                                description='Results remain available after leaving this page.'
+                            />
                         ) : (
                             <Text size='sm' c='dimmed'>
                                 {outboxError
                                     ? 'Queue contents could not be loaded.'
-                                    : outbox
-                                      ? 'No recent messages queued. Results remain available after leaving this page.'
-                                      : 'Loading queued messages...'}
+                                    : 'Loading queued messages...'}
                             </Text>
                         )}
                     </Stack>
