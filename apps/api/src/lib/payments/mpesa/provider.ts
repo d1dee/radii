@@ -14,6 +14,8 @@
 // tables; this class stays stateless except for its constructor config.
 
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import type { PaymentProvenance } from '../provenance';
 import { z } from 'zod';
 import {
     PaymentProviderError,
@@ -152,6 +154,7 @@ export class MpesaPaymentProvider implements PaymentProvider {
     // callback URL routing. The default is the server-wide "mpesa"; per-admin
     // instances are named "mpesa-<adminId>" (see ../adminProviders.ts).
     readonly name: string;
+    readonly provenance: PaymentProvenance;
 
     private readonly config: z.output<typeof mpesaConfigSchema>;
     private readonly client: MpesaApi;
@@ -174,6 +177,19 @@ export class MpesaPaymentProvider implements PaymentProvider {
             );
         }
         this.config = parsed.data;
+        this.provenance = Object.freeze({
+            version: 1,
+            provider: this.name,
+            environment: this.config.environment,
+            // Bind both the API organization and actual receiving PartyB. No
+            // passwords, passkeys or other credentials enter accounting data.
+            sourceAccountFingerprint: createHash('sha256').update(JSON.stringify([
+                'mpesa-collection-v1', this.name, this.config.environment,
+                this.config.shortcode, this.config.transactionType,
+                this.config.transactionType === 'CustomerBuyGoodsOnline'
+                    ? this.config.tillNumber : this.config.shortcode,
+            ])).digest('hex'),
+        });
 
         this.defaultCertificatePath = fileURLToPath(
             new URL(

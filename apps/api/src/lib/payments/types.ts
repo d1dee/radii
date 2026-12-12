@@ -177,6 +177,10 @@ export interface PaymentProvider {
     // (e.g. 'mpesa'). Must be stable once data is stored against it.
     readonly name: string;
 
+    // Providers without authoritative provenance may process payments, but
+    // their collections must never earn withdrawable production commissions.
+    readonly provenance?: import('./provenance').PaymentProvenance;
+
     // Initiate a payment (e.g. trigger an M-Pesa STK push). Returns a
     // normalized result; never throws for gateway-side failures.
     initiatePayment(request: PaymentRequest): Promise<InitiatePaymentResult>;

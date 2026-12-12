@@ -30,6 +30,7 @@ import {
 import { env } from '../../env';
 import { apiLogger } from '../../logging';
 import { getAdminIdForNasDevice, getAdminIdForUser } from '../adminSettings';
+import { cents, money } from '../commissions';
 import { type PackageRow } from '../packages';
 import { radiusClient, type ActivationRedirect } from '../radius';
 import {
@@ -38,6 +39,8 @@ import {
     resolveProviderByName,
 } from './adminProviders';
 import { newCallbackNonce } from './callbackToken';
+import { recordConfirmedCollection } from './collections';
+import { matchesPaymentProvenance, paymentProvenance } from './provenance';
 import { paymentLogError, paymentLogInfo, paymentLogWarn } from './log';
 import {
     MPESA_CALLBACK_EVENTS,
@@ -256,6 +259,7 @@ export class PaymentService {
         // deliveries to a server-issued callback URL pass route auth.
         const stkCallbackNonce = newCallbackNonce();
         const txRow = await db.transaction(async (trx) => {
+            const installationFee = cents(amount.toFixed(2)) - cents(pkg.price);
             const [row] = await trx
                 .insert(transaction)
                 .values({
@@ -263,6 +267,7 @@ export class PaymentService {
                     type: 'income',
                     amount: String(amount),
                     provider: provider.name,
+                    paymentProvenance: paymentProvenance(provider.provenance, provider.name),
                     status: 'pending',
                     description: `Package purchase: ${pkg.title}`,
                     callbackNonces: {
@@ -271,8 +276,8 @@ export class PaymentService {
                     metadata: {
                         packagePaymentId: payment.id,
                         packageId: pkg.id,
-                        packagePrice: Number(pkg.price),
-                        connectionFee: Math.max(0, amount - Number(pkg.price)),
+                        packagePrice: pkg.price,
+                        connectionFee: money(installationFee > 0n ? installationFee : 0n),
                         ...(loginRequestId ? { loginRequestId } : {}),
                     },
                 })
@@ -413,7 +418,7 @@ export class PaymentService {
         localStatus: PackagePaymentRow['status'],
     ): Promise<PackagePaymentRow['status']> {
         const reference = txRow.providerReference;
-        if (!reference) return localStatus;
+        if (!reference || !matchesPaymentProvenance(txRow.paymentProvenance, provider.name, provider.provenance)) return localStatus;
 
         // Give callbacks time to arrive before the first fallback query, then
         // throttle subsequent queries. Portal polls still read local status.
@@ -533,7 +538,7 @@ export class PaymentService {
         if (prior) return false;
         try {
             const provider = await this.resolveProvider(tx.provider);
-            if (!provider?.requestPaymentReport) return false;
+            if (!provider?.requestPaymentReport || !matchesPaymentProvenance(tx.paymentProvenance, provider.name, provider.provenance)) return false;
             const [payment] = await db.select().from(packagePayments)
                 .where(eq(packagePayments.transaction, tx.id)).limit(1);
             return Boolean(payment && await this.receiptFromStkCallback(tx, provider, payment));
@@ -579,7 +584,8 @@ export class PaymentService {
     ): Promise<void> {
         if (!provider.requestPaymentReport) return;
         const current = await this.getTransaction(txRow.id);
-        if (!current || current.status !== 'completed') return;
+        if (!current || current.status !== 'completed' ||
+            !matchesPaymentProvenance(current.paymentProvenance, provider.name, provider.provenance)) return;
         const [payment] = await db.select().from(packagePayments)
             .where(eq(packagePayments.transaction, current.id)).limit(1);
         const receipt = current.providerTransactionId ?? (payment
@@ -835,10 +841,11 @@ export class PaymentService {
             status: 'pending', paymentId: null, error: true, errorStatus: 409,
             message: 'This receipt cannot be matched safely to your account. Contact support.',
         };
-        // Callback URLs must use the exact provider stored on this purchase,
-        // including legacy global-provider purchases in a tenant scope.
+        // Provider name alone is insufficient: a tenant may have changed the
+        // environment or receiving account since this checkout was initiated.
+        // Unknown legacy provenance requires separate reconciliation.
         provider = await this.resolveProvider(target.tx.provider);
-        if (!provider) return {
+        if (!provider || !matchesPaymentProvenance(target.tx.paymentProvenance, provider.name, provider.provenance)) return {
             status: 'pending', paymentId: target.payment.id, message: PAYMENT_UNAVAILABLE_MESSAGE, error: true,
         };
 
@@ -1621,6 +1628,10 @@ export class PaymentService {
                                 ? inArray(packagePayments.status, ['pending', 'failed']) : eq(packagePayments.status, 'pending'),
                         ),
                     );
+            }
+
+            if (transitioned && outcome === 'completed') {
+                await recordConfirmedCollection(trx, txRow.id, 'gateway', details.source);
             }
 
             await trx.insert(transactionLog).values({

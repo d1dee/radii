@@ -10,8 +10,8 @@ import {
     useMantineColorScheme,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { MdDarkMode, MdLightMode, MdLogout, MdSettings } from 'react-icons/md';
-import { useNavigate } from 'react-router-dom';
+import { MdArrowOutward, MdDarkMode, MdLightMode, MdLogout, MdSettings } from 'react-icons/md';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { authClient, useSession } from '@/lib/auth';
 import { reportClientError } from '@/lib/clientError';
@@ -78,8 +78,12 @@ export function Header({ opened, onMenuClick }: HeaderProps) {
                     aria-expanded={opened}
                     aria-controls='admin-navigation'
                 />
-                <Text fw={700} size='md' style={{ whiteSpace: 'nowrap' }}>
-                    Radii Admin
+                <Text component={Link} to='/' className='admin-brand'>
+                    <span className='admin-brand-mark' aria-hidden>
+                        <MdArrowOutward size={22} />
+                    </span>
+                    radii
+                    <span className='admin-brand-caption'> / admin</span>
                 </Text>
             </Group>
 

@@ -49,4 +49,5 @@ _apps
 tests/
 *.py
 *.*.ts
+!apps/affiliates/vite.config.ts
 MEMORY.md
