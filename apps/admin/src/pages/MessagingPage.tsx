@@ -10,7 +10,6 @@ import {
     Group,
     Image,
     List,
-    Loader,
     Menu,
     Modal,
     Progress,
@@ -24,18 +23,22 @@ import {
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
-import { PhoneNumberInput } from '@radii/ui';
 import { useEffect, useRef, useState } from 'react';
-import { MdCheck, MdDoneAll, MdMoreVert, MdSchedule } from 'react-icons/md';
+import { MdCheck, MdDoneAll, MdMoreVert, MdSchedule, MdMessage } from 'react-icons/md';
 import { Link } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
+import { CustomerPickerProvider } from '@/components/Packages/customerPicker';
+import { RecipientPhoneInput } from '@/components/RecipientPhoneInput';
 import {
     cancelWhatsAppOutbox,
     controlWhatsAppSession,
     getWhatsAppOutbox,
     getWhatsAppQr,
     getWhatsAppSession,
+    resumeWhatsAppOutbox,
     sendWhatsAppText,
     type WhatsAppAction,
     type WhatsAppOutbox,
@@ -52,6 +55,14 @@ import {
 } from '@/lib/whatsapp';
 
 export default function MessagingPage() {
+    return (
+        <CustomerPickerProvider>
+            <MessagingPageContent />
+        </CustomerPickerProvider>
+    );
+}
+
+function MessagingPageContent() {
     const [session, setSession] = useState<WhatsAppSession | null>(null);
     const [qr, setQr] = useState<string | null>(null);
     const [error, setError] = useState('');
@@ -59,7 +70,9 @@ export default function MessagingPage() {
     const [busy, setBusy] = useState('');
     const [cooldown, setCooldown] = useState(false);
     const [revision, setRevision] = useState(0);
-    const [confirm, setConfirm] = useState<WhatsAppAction | null>(null);
+    const [confirm, setConfirm] = useState<WhatsAppAction | 'resume' | null>(
+        null,
+    );
     const [mode, setMode] = useState('single');
     const [recipients, setRecipients] = useState<string[]>([]);
     const [confirmSend, setConfirmSend] = useState(false);
@@ -177,10 +190,11 @@ export default function MessagingPage() {
                             : nextSession,
                     );
                     setError('');
-                    if (result.data.status === 'STARTING') delay = 3_000;
                     if (
                         result.data.configured &&
-                        result.data.status === 'SCAN_QR_CODE'
+                        ['STARTING', 'SCAN_QR_CODE'].includes(
+                            result.data.status,
+                        )
                     ) {
                         delay = 5_000;
                         const image = await getWhatsAppQr(controller.signal);
@@ -214,9 +228,13 @@ export default function MessagingPage() {
                         } else {
                             setQr(null);
                             setQrError(
-                                image.success
-                                    ? 'The server returned an invalid QR image.'
-                                    : image.message,
+                                !image.success &&
+                                    nextSession.status === 'STARTING' &&
+                                    image.data?.code === 'WAHA_NOT_READY'
+                                    ? ''
+                                    : image.success
+                                      ? 'The server returned an invalid QR image.'
+                                      : image.message,
                             );
                         }
                     } else {
@@ -246,7 +264,9 @@ export default function MessagingPage() {
         };
     }, [busy, revision]);
 
-    async function perform(action: WhatsAppAction | 'send' | 'cancel') {
+    async function perform(
+        action: WhatsAppAction | 'send' | 'cancel' | 'resume',
+    ) {
         if (
             operation.current ||
             (action !== 'send' && Date.now() < blockedUntil.current) ||
@@ -291,7 +311,12 @@ export default function MessagingPage() {
                       )
                     : action === 'cancel'
                       ? await cancelWhatsAppOutbox(controller.signal)
-                      : await controlWhatsAppSession(action, controller.signal);
+                      : action === 'resume'
+                        ? await resumeWhatsAppOutbox(controller.signal)
+                        : await controlWhatsAppSession(
+                              action,
+                              controller.signal,
+                          );
             if (controller.signal.aborted) return;
             const ok =
                 result.success &&
@@ -306,7 +331,9 @@ export default function MessagingPage() {
                     ? 'Recipients queued. Messages are processed with pacing and safety checks. Review results below; delivery is not confirmed.'
                     : action === 'cancel'
                       ? 'Queued recipients cancelled. An in-progress send may still finish.'
-                      : 'Session action accepted. Checking connection status...'
+                      : action === 'resume'
+                        ? 'Queue resumed after checking the connection. Pacing and contact limits still apply; failed or uncertain messages are not retried.'
+                        : 'Session action accepted. Checking connection status...'
                 : `${result.success ? 'The server returned an invalid response.' : result.message}${action === 'send' ? ' Sending was not confirmed. Check WhatsApp before retrying to avoid a duplicate.' : ''}`;
             notifications.show({
                 title:
@@ -314,9 +341,13 @@ export default function MessagingPage() {
                         ? ok
                             ? 'Message queued'
                             : 'Queueing not confirmed'
-                        : ok
-                          ? 'Session action accepted'
-                          : 'Session action failed',
+                        : action === 'resume' || action === 'cancel'
+                          ? ok
+                              ? 'Queue updated'
+                              : 'Queue action failed'
+                          : ok
+                            ? 'Session action accepted'
+                            : 'Session action failed',
                 message,
                 color: ok ? 'green' : 'red',
             });
@@ -326,10 +357,15 @@ export default function MessagingPage() {
                     pendingRequest.current = { fingerprint: '', id: '' };
                     form.setFieldValue('text', '');
                 }
-            } else {
+            } else if (action !== 'cancel' && action !== 'resume') {
                 setSession(null);
             }
-            if (ok && (action === 'send' || action === 'cancel')) {
+            if (
+                ok &&
+                (action === 'send' ||
+                    action === 'cancel' ||
+                    action === 'resume')
+            ) {
                 const queue = await getWhatsAppOutbox(controller.signal);
                 if (controller.signal.aborted) return;
                 if (queue.success && isWhatsAppOutbox(queue.data)) {
@@ -390,8 +426,20 @@ export default function MessagingPage() {
             }
         >
             <Container size='lg' mx={0} px={0} w='100%'>
-                <Grid>
-                    <Grid.Col span={{ base: 12, md: 6 }}>
+                <Grid
+                    type='container'
+                    breakpoints={{
+                        xs: '36em',
+                        sm: '48em',
+                        md: '60em',
+                        lg: '75em',
+                        xl: '88em',
+                    }}
+                >
+                    <Grid.Col
+                        span={{ base: 12, md: 6 }}
+                        order={{ base: 2, md: 1 }}
+                    >
                         <Card
                             p={{ base: 'md', sm: 'lg' }}
                             radius='md'
@@ -427,22 +475,15 @@ export default function MessagingPage() {
                                             },
                                         ]}
                                     />
-                                    <PhoneNumberInput
+                                    <RecipientPhoneInput
                                         label='Recipient phone'
-                                        description='Select the country and enter the recipient phone number.'
-                                        autoComplete='off'
+                                        description='Enter a phone number or search for a customer by name.'
                                         required={
                                             mode === 'single' ||
                                             recipients.length === 0
                                         }
                                         disabled={!!busy}
                                         {...form.getInputProps('phone')}
-                                        onChange={(value) =>
-                                            form.setFieldValue(
-                                                'phone',
-                                                value ?? '',
-                                            )
-                                        }
                                     />
                                     {mode === 'multiple' && (
                                         <>
@@ -543,8 +584,11 @@ export default function MessagingPage() {
                                 </Stack>
                             </form>
                         </Card>
-                    </Grid.Col>{' '}
-                    <Grid.Col span={{ base: 12, md: 6 }}>
+                    </Grid.Col>
+                    <Grid.Col
+                        span={{ base: 12, md: 6 }}
+                        order={{ base: 1, md: 2 }}
+                    >
                         <Card
                             p={{ base: 'md', sm: 'lg' }}
                             radius='md'
@@ -590,7 +634,10 @@ export default function MessagingPage() {
                                         retry automatically in a few seconds.
                                     </Alert>
                                 )}
-                                {session?.status === 'SCAN_QR_CODE' &&
+                                {session &&
+                                    ['STARTING', 'SCAN_QR_CODE'].includes(
+                                        session.status,
+                                    ) &&
                                     !busy &&
                                     !error && (
                                         <>
@@ -623,7 +670,7 @@ export default function MessagingPage() {
                                                         }}
                                                     />
                                                 ) : (
-                                                    <Loader aria-label='Loading pairing QR code' />
+                                                    <ResourceLoader label='Loading pairing QR code' />
                                                 )}
                                             </Box>
                                             <List
@@ -806,10 +853,34 @@ export default function MessagingPage() {
                         )}
                         {outbox?.paused && (
                             <Alert color='orange' title='Sending paused'>
-                                WhatsApp reported a restriction (463/475). Do
-                                not restart, log out or re-pair. The operator
-                                must review the restriction before sending can
-                                resume.
+                                <Stack gap='sm'>
+                                    <Text size='sm'>
+                                        WhatsApp reported a restriction
+                                        (463/475). Do not restart, log out or
+                                        re-pair. After the operator has reviewed
+                                        and resolved the restriction, check the
+                                        connection and resume the queue below.
+                                    </Text>
+                                    <Button
+                                        variant='light'
+                                        color='orange'
+                                        disabled={
+                                            disabled ||
+                                            session?.status !== 'WORKING'
+                                        }
+                                        loading={busy === 'resume'}
+                                        onClick={() => setConfirm('resume')}
+                                        style={{ alignSelf: 'flex-start' }}
+                                    >
+                                        Review and resume queue
+                                    </Button>
+                                    {session?.status !== 'WORKING' && (
+                                        <Text size='xs'>
+                                            The connection must report Connected
+                                            before the queue can resume.
+                                        </Text>
+                                    )}
+                                </Stack>
                             </Alert>
                         )}
                         {outbox && outbox.jobs.length > 0 ? (
@@ -830,13 +901,23 @@ export default function MessagingPage() {
                                     }{' '}
                                     pending. Accepted does not mean delivered.
                                 </Text>
+                                {!outbox.paused && outbox.waitingReason && (
+                                    <Alert
+                                        color='yellow'
+                                        title='Queue waiting'
+                                        role='status'
+                                    >
+                                        {outbox.waitingReason}
+                                    </Alert>
+                                )}
                                 {!outbox.paused &&
+                                    !outbox.waitingReason &&
                                     outbox.jobs.some(
                                         (j) => j.status === 'queued',
                                     ) &&
                                     outbox.nextAt > Date.now() && (
                                         <Text size='xs' c='dimmed'>
-                                            Pacing or rest break active. Next
+                                            Safety pacing active. Next
                                             processing opportunity in about{' '}
                                             {Math.max(
                                                 1,
@@ -864,10 +945,9 @@ export default function MessagingPage() {
                                     }
                                 />
                                 <Text size='xs' c='dimmed'>
-                                    Single tick: sent to WhatsApp. Green double
-                                    tick: delivered to device. Blue double tick:
-                                    read. Previews are retained for 24 hours;
-                                    private short-lived messages are not shown.
+                                    Service accepted: accepted for sending, not
+                                    confirmed delivered. Queued: waiting to send.
+                                    Cancelled: sending cancelled.
                                 </Text>
                                 <ScrollArea.Autosize mah={480}>
                                     <Stack gap='sm'>
@@ -988,13 +1068,17 @@ export default function MessagingPage() {
                                     </Stack>
                                 </ScrollArea.Autosize>
                             </>
+                        ) : !outboxError && outbox ? (
+                            <AccountingEmptyState
+                                icon={<MdMessage size={28} aria-hidden />}
+                                title='No recent messages queued'
+                                description='Results remain available after leaving this page.'
+                            />
                         ) : (
                             <Text size='sm' c='dimmed'>
                                 {outboxError
                                     ? 'Queue contents could not be loaded.'
-                                    : outbox
-                                      ? 'No recent messages queued. Results remain available after leaving this page.'
-                                      : 'Loading queued messages...'}
+                                    : 'Loading queued messages...'}
                             </Text>
                         )}
                     </Stack>
@@ -1026,8 +1110,8 @@ export default function MessagingPage() {
                     </Text>
                     <Text size='xs' c='dimmed'>
                         You can leave this page after queueing. Processing
-                        includes random pacing and hour-long rest breaks. Failed
-                        or uncertain attempts are never automatically resent.
+                        includes random pacing and per-contact limits. Failed or
+                        uncertain attempts are never automatically resent.
                     </Text>
                     <Group justify='flex-end'>
                         <Button
@@ -1049,20 +1133,24 @@ export default function MessagingPage() {
                 opened={confirm !== null}
                 onClose={() => setConfirm(null)}
                 title={
-                    confirm === 'restart'
-                        ? 'Restart WhatsApp connection?'
-                        : confirm === 'delete'
-                          ? 'Remove WhatsApp connection?'
-                          : 'Disconnect WhatsApp?'
+                    confirm === 'resume'
+                        ? 'Resume WhatsApp queue?'
+                        : confirm === 'restart'
+                          ? 'Restart WhatsApp connection?'
+                          : confirm === 'delete'
+                            ? 'Remove WhatsApp connection?'
+                            : 'Disconnect WhatsApp?'
                 }
                 centered
             >
                 <Text size='sm'>
-                    {confirm === 'restart'
-                        ? 'This temporarily interrupts messaging. You may need to scan a new QR code.'
-                        : confirm === 'delete'
-                          ? 'This removes the session and stops messaging. Add your account again and link your phone to reconnect.'
-                          : 'This signs out your WhatsApp account. WAHA may immediately show a new QR code to link an account again. Use Remove connection to delete the session instead.'}
+                    {confirm === 'resume'
+                        ? 'Only continue after the operator has reviewed and resolved the WhatsApp restriction. The server will verify the connection again before resuming queued messages. Safety pacing and contact limits remain in effect. Failed, uncertain and already accepted messages will not be resent.'
+                        : confirm === 'restart'
+                          ? 'This temporarily interrupts messaging. You may need to scan a new QR code.'
+                          : confirm === 'delete'
+                            ? 'This removes the session and stops messaging. Add your account again and link your phone to reconnect.'
+                            : 'This signs out your WhatsApp account. WAHA may immediately show a new QR code to link an account again. Use Remove connection to delete the session instead.'}
                 </Text>
                 <Group justify='flex-end' mt='lg'>
                     <Button
@@ -1073,17 +1161,29 @@ export default function MessagingPage() {
                         Cancel
                     </Button>
                     <Button
-                        color={confirm === 'restart' ? undefined : 'red'}
-                        disabled={disabled}
+                        color={
+                            confirm === 'resume'
+                                ? 'orange'
+                                : confirm === 'restart'
+                                  ? undefined
+                                  : 'red'
+                        }
+                        disabled={
+                            disabled ||
+                            (confirm === 'resume' &&
+                                session?.status !== 'WORKING')
+                        }
                         onClick={() => {
                             if (confirm) void perform(confirm);
                         }}
                     >
-                        {confirm === 'restart'
-                            ? 'Restart'
-                            : confirm === 'delete'
-                              ? 'Remove connection'
-                              : 'Disconnect'}
+                        {confirm === 'resume'
+                            ? 'Restriction reviewed, resume'
+                            : confirm === 'restart'
+                              ? 'Restart'
+                              : confirm === 'delete'
+                                ? 'Remove connection'
+                                : 'Disconnect'}
                     </Button>
                 </Group>
             </Modal>

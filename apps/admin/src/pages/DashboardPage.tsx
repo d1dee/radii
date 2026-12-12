@@ -1,4 +1,3 @@
-import { AreaChart, DonutChart } from '@mantine/charts';
 import {
     ActionIcon,
     Badge,
@@ -6,30 +5,33 @@ import {
     Center,
     Grid,
     Group,
-    Loader,
-    SegmentedControl,
     SimpleGrid,
     Skeleton,
     Stack,
     Table,
     Text,
-    Title,
     Tooltip,
 } from '@mantine/core';
 import {
+    lazy,
+    Suspense,
     useCallback,
     useEffect,
     useRef,
     useState,
     type ReactNode,
 } from 'react';
-import { MdChevronLeft, MdChevronRight, MdRefresh } from 'react-icons/md';
+import { MdChevronLeft, MdChevronRight, MdPeople, MdRefresh } from 'react-icons/md';
 
+import { DateRangePicker } from '@/components/DateRangePicker';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
+import { PageHeader } from '@/components/Layout/PageHeader';
 import { PageLayout } from '@/components/Layout/PageLayout';
+import {
+    LoadingContent,
+    ResourceLoader,
+} from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
-import { RevenueCharts } from '@/components/RevenueCharts';
-import { RevenueTimelineChart } from '@/components/RevenueTimelineChart';
-import { ThroughputChart } from '@/components/Sessions/ThroughputChart';
 import { TablePagination } from '@/components/TablePagination';
 import {
     getAdminReports,
@@ -41,6 +43,7 @@ import {
 } from '@/lib/api';
 import { warnBackgroundFailure } from '@/lib/clientError';
 import { dayjs } from '@/lib/dayjs';
+import { resolveDateRange, type DateRangeSelection } from '@/lib/dateRange';
 import {
     formatBytes,
     formatMoney,
@@ -50,24 +53,34 @@ import {
 import { tableRowNumber, useTablePageSize } from '@/lib/pagination';
 import { useAdminSettings } from '@/lib/settings';
 
-const rangePresets = [
-    { label: 'Today', days: 0 },
-    { label: '7d', days: 7 },
-    { label: '30d', days: 30 },
-    { label: '90d', days: 90 },
-];
+const AreaChart = lazy(() =>
+    import('@/components/DashboardCharts').then((charts) => ({
+        default: charts.AreaChart,
+    })),
+);
+const DonutChart = lazy(() =>
+    import('@/components/DashboardCharts').then((charts) => ({
+        default: charts.DonutChart,
+    })),
+);
+const RevenueCharts = lazy(() =>
+    import('@/components/DashboardCharts').then((charts) => ({
+        default: charts.RevenueCharts,
+    })),
+);
+const RevenueTimelineChart = lazy(() =>
+    import('@/components/DashboardCharts').then((charts) => ({
+        default: charts.RevenueTimelineChart,
+    })),
+);
+const ThroughputChart = lazy(() =>
+    import('@/components/DashboardCharts').then((charts) => ({
+        default: charts.ThroughputChart,
+    })),
+);
 
-function presetRange(days: number): { from: Date; to: Date } {
-    return {
-        from:
-            days === 0
-                ? dayjs().startOf('day').toDate()
-                : dayjs()
-                      .subtract(days - 1, 'day')
-                      .startOf('day')
-                      .toDate(),
-        to: dayjs().endOf('day').toDate(),
-    };
+function ChartFallback({ height = 280 }: { height?: number }) {
+    return <LoadingContent height={height} label='Loading chart' />;
 }
 
 function StatCard({
@@ -118,7 +131,9 @@ function NasThroughputCard({ from, to }: { from: Date; to: Date }) {
                 if (!result.success || !result.data)
                     throw new Error('Unavailable');
                 setDevices(
-                    [...result.data].sort((a, b) => a.name.localeCompare(b.name)),
+                    [...result.data].sort((a, b) =>
+                        a.name.localeCompare(b.name),
+                    ),
                 );
                 setNasIndex(0);
             } catch {
@@ -166,57 +181,63 @@ function NasThroughputCard({ from, to }: { from: Date; to: Date }) {
     }
 
     return (
-        <ThroughputChart
-            key={device.id}
-            kind='nas'
-            id={device.id}
-            dateRange={{ from: from.toISOString(), to: to.toISOString() }}
-            header={
-                <Group justify='space-between' wrap='nowrap'>
-                    <Stack gap={2} style={{ minWidth: 0 }}>
-                        <Text fw={600}>NAS Average Thoughput</Text>
-                        <Text
-                            fw={600}
-                            style={{ overflowWrap: 'anywhere' }}
-                            aria-live='polite'
-                        >
-                            {device.name}
-                        </Text>
-                    </Stack>
-                    <Group gap='xs' wrap='nowrap'>
-                        <ActionIcon
-                            variant='subtle'
-                            aria-label='Previous NAS'
-                            disabled={deviceCount < 2}
-                            onClick={() =>
-                                setNasIndex((index) =>
-                                    (index - 1 + deviceCount) % deviceCount,
-                                )
-                            }
-                        >
-                            <MdChevronLeft size={22} />
-                        </ActionIcon>
-                        <Text
-                            size='xs'
-                            c='dimmed'
-                            style={{ whiteSpace: 'nowrap' }}
-                        >
-                            {nasIndex + 1} / {deviceCount}
-                        </Text>
-                        <ActionIcon
-                            variant='subtle'
-                            aria-label='Next NAS'
-                            disabled={deviceCount < 2}
-                            onClick={() =>
-                                setNasIndex((index) => (index + 1) % deviceCount)
-                            }
-                        >
-                            <MdChevronRight size={22} />
-                        </ActionIcon>
+        <Suspense fallback={<ChartFallback />}>
+            <ThroughputChart
+                key={device.id}
+                kind='nas'
+                id={device.id}
+                dateRange={{ from: from.toISOString(), to: to.toISOString() }}
+                header={
+                    <Group justify='space-between' wrap='nowrap'>
+                        <Stack gap={2} style={{ minWidth: 0 }}>
+                            <Text fw={600}>NAS Average Thoughput</Text>
+                            <Text
+                                fw={600}
+                                style={{ overflowWrap: 'anywhere' }}
+                                aria-live='polite'
+                            >
+                                {device.name}
+                            </Text>
+                        </Stack>
+                        <Group gap='xs' wrap='nowrap'>
+                            <ActionIcon
+                                variant='subtle'
+                                aria-label='Previous NAS'
+                                disabled={deviceCount < 2}
+                                onClick={() =>
+                                    setNasIndex(
+                                        (index) =>
+                                            (index - 1 + deviceCount) %
+                                            deviceCount,
+                                    )
+                                }
+                            >
+                                <MdChevronLeft size={22} />
+                            </ActionIcon>
+                            <Text
+                                size='xs'
+                                c='dimmed'
+                                style={{ whiteSpace: 'nowrap' }}
+                            >
+                                {nasIndex + 1} / {deviceCount}
+                            </Text>
+                            <ActionIcon
+                                variant='subtle'
+                                aria-label='Next NAS'
+                                disabled={deviceCount < 2}
+                                onClick={() =>
+                                    setNasIndex(
+                                        (index) => (index + 1) % deviceCount,
+                                    )
+                                }
+                            >
+                                <MdChevronRight size={22} />
+                            </ActionIcon>
+                        </Group>
                     </Group>
-                </Group>
-            }
-        />
+                }
+            />
+        </Suspense>
     );
 }
 
@@ -226,9 +247,13 @@ export default function DashboardPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [usage, setUsage] = useState<NetworkUsage | null>(null);
-    const [preset, setPreset] = useState('30d');
-    const [from, setFrom] = useState<Date>(() => presetRange(30).from);
-    const [to, setTo] = useState<Date>(() => presetRange(30).to);
+    const timezone = settings.appearance.timezone;
+    const [dateRange, setDateRange] = useState<DateRangeSelection>({
+        preset: 'this-month',
+    });
+    const { from, to } = resolveDateRange(dateRange, timezone);
+    const fromIso = from.toISOString();
+    const toIso = to.toISOString();
 
     const [topUsersPage, setTopUsersPage] = useState(1);
     const [topUsersPerPage, setTopUsersPerPage] = useTablePageSize(6);
@@ -254,7 +279,10 @@ export default function DashboardPage() {
                         heavyUsersPerPage: 10,
                     },
                 ),
-                getRadiusSummary(rangeFrom.toISOString(), rangeTo.toISOString()),
+                getRadiusSummary(
+                    rangeFrom.toISOString(),
+                    rangeTo.toISOString(),
+                ),
             ]);
             if (requestId !== reportsRequest.current) return;
             setLoading(false);
@@ -289,51 +317,20 @@ export default function DashboardPage() {
         [topUsersPage, topUsersPerPage],
     );
 
-    // Initial load waits for the admin's saved settings so their default
-    // date range applies; presets/Apply drive the rest.
-    const initialLoadDone = useRef(false);
     useEffect(() => {
-        if (!loaded || initialLoadDone.current) return;
-        initialLoadDone.current = true;
-        const days = settings.dashboard.defaultRangeDays;
-        setPreset(rangePresets.find((p) => p.days === days)?.label ?? '30d');
-        const range = presetRange(days);
-        setFrom(range.from);
-        setTo(range.to);
-
-        void loadData(range.from, range.to);
-    }, [loaded, settings, loadData]);
+        if (!loaded) return;
+        void loadData(new Date(fromIso), new Date(toIso));
+    }, [loaded, loadData, fromIso, toIso]);
 
     const autoRefreshData = useCallback(() => {
-        const days = rangePresets.find((p) => p.label === preset)?.days ?? 30;
-        const range = presetRange(days);
-        setFrom(range.from);
-        setTo(range.to);
+        const range = resolveDateRange(dateRange, timezone);
         void loadData(range.from, range.to, true);
-    }, [loadData, preset]);
+    }, [loadData, dateRange, timezone]);
     useEffect(() => {
         if (!loaded) return;
         const timer = setInterval(autoRefreshData, 10_000);
         return () => clearInterval(timer);
     }, [autoRefreshData, loaded]);
-
-    useEffect(() => {
-        if (!loaded || !reports) return;
-        void loadData(from, to);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [topUsersPage, topUsersPerPage]);
-
-    const applyPreset = (label: string) => {
-        setTopUsersPage(1);
-        setPreset(label);
-        const found = rangePresets.find((p) => p.label === label);
-        if (!found) return;
-        const range = presetRange(found.days);
-        setFrom(range.from);
-        setTo(range.to);
-
-        void loadData(range.from, range.to);
-    };
 
     const statusBreakdown = reports
         ? [
@@ -359,28 +356,21 @@ export default function DashboardPage() {
         <PageLayout
             label='Dashboard page content'
             header={
-                <Group justify='space-between' wrap='wrap'>
-                    <Stack gap={4}>
-                        <Title order={3}>Dashboard</Title>
-                        <Text size='sm' c='dimmed'>
-                            Historical network activity and revenue overview for
-                            the selected date range.
-                        </Text>
-                    </Stack>
-                    <Group
-                        gap='sm'
-                        align='flex-end'
-                        w={{ base: '100%', md: 'auto' }}
-                    >
-                        <SegmentedControl
-                            aria-label='Date range preset'
-                            w={{ base: '100%', sm: 'auto' }}
-                            value={preset}
-                            onChange={applyPreset}
-                            data={rangePresets.map((p) => p.label)}
-                        />
-                    </Group>
-                </Group>
+                <PageHeader
+                    title='Dashboard'
+                    description='Historical network activity and revenue overview for the selected date range.'
+                >
+                    <DateRangePicker
+                        timezone={timezone}
+                        w='100%'
+                        value={dateRange}
+                        onChange={(value) => {
+                            setTopUsersPage(1);
+                            setDateRange(value);
+                        }}
+                        disabled={!loaded}
+                    />
+                </PageHeader>
             }
         >
             <Card withBorder padding='md' radius='md'>
@@ -475,11 +465,15 @@ export default function DashboardPage() {
                                             inherit
                                             c='green'
                                         >
-                                            {usage.pppoeAccounts.withActivity} active
+                                            {usage.pppoeAccounts.withActivity}{' '}
+                                            active
                                         </Text>
                                         {' / '}
                                         <Text component='span' inherit c='red'>
-                                            {usage.pppoeAccounts.withoutActivity}{' '}
+                                            {
+                                                usage.pppoeAccounts
+                                                    .withoutActivity
+                                            }{' '}
                                             inactive
                                         </Text>
                                     </>
@@ -489,9 +483,7 @@ export default function DashboardPage() {
                             <StatCard
                                 label='Average throughput in range'
                                 color='cyan'
-                                value={formatSpeed(
-                                    usage.averageThroughputBps,
-                                )}
+                                value={formatSpeed(usage.averageThroughputBps)}
                                 sub='Recorded data divided by elapsed time in the selected range'
                             />
                             <StatCard
@@ -515,16 +507,22 @@ export default function DashboardPage() {
                 <Text c='red'>{error}</Text>
             ) : loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading dashboard reports' />
                 </Center>
             ) : !reports ? null : (
                 <>
                     <Stack gap='md' miw={0}>
-                        <RevenueTimelineChart
-                            timeline={reports.revenueTimeline}
-                            hasPaidPurchases={reports.packageRevenue.length > 0}
-                        />
-                        <RevenueCharts packages={reports.packageRevenue} />
+                        <Suspense fallback={<ChartFallback />}>
+                            <RevenueTimelineChart
+                                timeline={reports.revenueTimeline}
+                                hasPaidPurchases={
+                                    reports.packageRevenue.length > 0
+                                }
+                            />
+                        </Suspense>
+                        <Suspense fallback={<ChartFallback />}>
+                            <RevenueCharts packages={reports.packageRevenue} />
+                        </Suspense>
                     </Stack>
                     <Grid>
                         <Grid.Col span={{ base: 12, lg: 8 }}>
@@ -537,26 +535,30 @@ export default function DashboardPage() {
                                         No payments in this range.
                                     </Text>
                                 ) : (
-                                    <AreaChart
-                                        h={280}
-                                        data={reports.daily.map((entry) => ({
-                                            ...entry,
-                                            day: dayjs(entry.day).format(
-                                                'DD MMM YYYY',
-                                            ),
-                                        }))}
-                                        dataKey='day'
-                                        series={[
-                                            {
-                                                name: 'revenue',
-                                                color: 'teal.6',
-                                                label: 'Revenue',
-                                            },
-                                        ]}
-                                        curveType='monotone'
-                                        withDots={false}
-                                        yAxisProps={{ width: 60 }}
-                                    />
+                                    <Suspense fallback={<ChartFallback />}>
+                                        <AreaChart
+                                            h={280}
+                                            data={reports.daily.map(
+                                                (entry) => ({
+                                                    ...entry,
+                                                    day: dayjs(
+                                                        entry.day,
+                                                    ).format('DD MMM YYYY'),
+                                                }),
+                                            )}
+                                            dataKey='day'
+                                            series={[
+                                                {
+                                                    name: 'revenue',
+                                                    color: 'teal.6',
+                                                    label: 'Revenue',
+                                                },
+                                            ]}
+                                            curveType='monotone'
+                                            withDots={false}
+                                            yAxisProps={{ width: 60 }}
+                                        />
+                                    </Suspense>
                                 )}
                             </Card>
                         </Grid.Col>
@@ -571,18 +573,25 @@ export default function DashboardPage() {
                                     </Text>
                                 ) : (
                                     <Center>
-                                        <DonutChart
-                                            data={statusBreakdown}
-                                            size={220}
-                                            thickness={24}
-                                            withLabelsLine={false}
-                                            chartLabel={String(
-                                                statusBreakdown.reduce(
-                                                    (sum, s) => sum + s.value,
-                                                    0,
-                                                ),
-                                            )}
-                                        />
+                                        <Suspense
+                                            fallback={
+                                                <ChartFallback height={220} />
+                                            }
+                                        >
+                                            <DonutChart
+                                                data={statusBreakdown}
+                                                size={220}
+                                                thickness={24}
+                                                withLabelsLine={false}
+                                                chartLabel={String(
+                                                    statusBreakdown.reduce(
+                                                        (sum, s) =>
+                                                            sum + s.value,
+                                                        0,
+                                                    ),
+                                                )}
+                                            />
+                                        </Suspense>
                                     </Center>
                                 )}
                                 <Group justify='center' gap='md' mt='sm'>
@@ -612,9 +621,11 @@ export default function DashboardPage() {
                                     Top customers
                                 </Text>
                                 {reports.topUsers.items.length === 0 ? (
-                                    <Text size='sm' c='dimmed'>
-                                        No paid purchases in this range.
-                                    </Text>
+                                    <AccountingEmptyState
+                                        icon={<MdPeople size={28} aria-hidden />}
+                                        title='No top customers in this range'
+                                        description='No paid purchases were recorded in the selected date range.'
+                                    />
                                 ) : (
                                     <PageTableScrollContainer
                                         minWidth={380}

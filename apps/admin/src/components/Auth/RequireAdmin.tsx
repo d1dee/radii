@@ -1,7 +1,8 @@
-import { Center, Loader, Stack, Text } from '@mantine/core';
+import { Center, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { useSession } from '@/lib/auth';
 
 // Gates the whole admin console on a session from the ADMIN auth instance.
@@ -16,7 +17,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
         return (
             <Center mih='100vh'>
                 <Stack align='center' gap='xs'>
-                    <Loader />
+                    <ResourceLoader label='Checking admin session' />
                     <Text size='sm' c='dimmed'>
                         Checking admin session…
                     </Text>

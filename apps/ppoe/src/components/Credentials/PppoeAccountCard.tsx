@@ -7,7 +7,6 @@ import {
     Collapse,
     CopyButton,
     Group,
-    Loader,
     Modal,
     Paper,
     Select,
@@ -35,6 +34,7 @@ import { deauthDevice, rotateClientPassword } from '../../lib/api.ts';
 import { useSession } from '../../lib/auth.ts';
 import { mutationLogger } from '../../lib/logging.ts';
 import { CurrentPackage } from '../Packages/CurrentPackage.tsx';
+import { ResourceLoader } from '../LoadingDialog.tsx';
 import {
     refreshPppoeAccounts,
     refreshPppoeQuota,
@@ -181,10 +181,7 @@ export function PppoeAccountCard() {
 
                 {loading ? (
                     <Group justify='center' py='md'>
-                        <Loader size='sm' />
-                        <Text size='sm' c='dimmed'>
-                            Loading service accounts...
-                        </Text>
+                        <ResourceLoader label='Loading service accounts...' />
                     </Group>
                 ) : clients.length === 0 ? (
                     accountsError ? (

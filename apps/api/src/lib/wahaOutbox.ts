@@ -17,19 +17,45 @@ export type WhatsAppJob = {
     createdAt: number; expiresAt: number; startedAt?: number; result?: string;
     requestHash: string;
     configIdentity: string;
+    priority?: 'normal' | 'otp';
     reminder?: { activationId: string; activatedAt: number; expiresAt: number };
     preview?: string; previewExpiresAt?: number;
     messageId?: string; messageTimestamp?: number; sentAt?: number; ack?: number; receiptCheckedAt?: number; nextReceiptAt?: number;
 };
 export type WhatsAppOutboxState = {
     jobs: WhatsAppJob[]; nextAt: number; paused: boolean;
+    restrictionToken?: string;
+    waitingReason?: string;
     windowStart: number; count: number;
     attempts: { phone: string; at: number }[];
     receiptsNextAt?: number;
+    schedulingVersion?: 1;
 };
+export const whatsAppWaitingReasons = {
+    restricted: 'Sending is paused after a WhatsApp restriction. Wait for it to lift, then resume the queue. Do not restart, log out or re-pair.',
+    unavailable: 'Waiting for the WhatsApp service. Check the connection and API credentials.',
+    session: 'Waiting for the configured WhatsApp session to be WORKING.',
+    configuration: 'Waiting for valid WhatsApp configuration.',
+    contact: 'Waiting for the per-contact hourly safety limit.',
+} as const;
+export function restrictWhatsAppOutbox(state: WhatsAppOutboxState) {
+    state.paused = true;
+    // Every restriction observation invalidates in-flight recovery checks.
+    state.restrictionToken = randomUUID();
+    state.waitingReason = whatsAppWaitingReasons.restricted;
+}
 export const emptyWhatsAppOutbox = (): WhatsAppOutboxState => ({
-    jobs: [], nextAt: 0, paused: false, windowStart: 0, count: 0, attempts: [],
+    jobs: [], nextAt: 0, paused: false, windowStart: 0, count: 0, attempts: [], schedulingVersion: 1,
 });
+
+export function migrateWhatsAppScheduling(state: WhatsAppOutboxState, time: number) {
+    if (state.schedulingVersion === 1) return;
+    // Old nextAt had no reason tag. Preserve all bounded readiness/session waits
+    // and active claims; replace only longer legacy breaks with a short gap.
+    if (!state.jobs.some((job) => job.status === 'processing') && state.nextAt > time + 180_000)
+        state.nextAt = time + 60_000;
+    state.schedulingVersion = 1;
+}
 
 export function applyWhatsAppReceipt(job: WhatsAppJob, receipt: WhatsAppReceipt) {
     if (job.messageId && job.messageId !== receipt.messageId) return;
@@ -42,6 +68,9 @@ export function applyWhatsAppReceipt(job: WhatsAppJob, receipt: WhatsAppReceipt)
     if ((job.ack ?? 0) >= 1 && job.messageTimestamp !== undefined) job.sentAt ??= job.messageTimestamp;
 }
 export function invalidateWhatsAppConfiguration(state: WhatsAppOutboxState, currentIdentity: string | null) {
+    // Settings edits invalidate in-flight recovery even when credentials change
+    // back before its final identity check, or the queue has no pending jobs.
+    if (currentIdentity === null) state.restrictionToken = randomUUID();
     for (const job of state.jobs) {
         if (job.configIdentity === currentIdentity) continue;
         if (job.status === 'queued') {
@@ -66,6 +95,7 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
         + Math.floor((options.random ?? Math.random)() * ((safety.maxDelaySeconds - safety.minDelaySeconds) * 1000 + 1));
     const settle = (s: WhatsAppOutboxState) => {
         const time = now();
+        migrateWhatsAppScheduling(s, time);
         s.attempts = s.attempts.filter((a) => a.at > time - 3_600_000);
         for (const job of s.jobs) {
             if (job.previewExpiresAt !== undefined && job.previewExpiresAt <= time) {
@@ -83,7 +113,7 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
         }
     };
     return {
-        async enqueue(key: string, adminId: string, input: unknown, lifetimeMs = 86_400_000, reminder?: WhatsAppJob['reminder']): Promise<WhatsAppAccepted> {
+        async enqueue(key: string, adminId: string, input: unknown, lifetimeMs = 86_400_000, reminder?: WhatsAppJob['reminder'], priority: NonNullable<WhatsAppJob['priority']> = 'normal'): Promise<WhatsAppAccepted> {
             const parsed = adminWhatsAppBatchSchema.safeParse(input);
             if (!parsed.success) throw new WahaError('WAHA_INVALID_INPUT', 400, 'Provide 1-50 international recipients, 1-4096 text characters and a request ID.');
             const data = parsed.data;
@@ -97,25 +127,52 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
                     if (previous[0]?.requestHash !== requestHash) throw new WahaError('WAHA_CONFLICT', 409, 'This request ID was already used for different message content or recipients.');
                     return { ok: true, queued: true, batchId: data.requestId };
                 }
-                if (s.jobs.filter((j) => ['queued', 'processing'].includes(j.status)).length + phones.length > 50)
-                    throw new WahaError('WAHA_RATE_LIMITED', 429, 'The WhatsApp queue is full (50 recipients maximum). Wait for it to finish.');
+                const capacity = priority === 'otp' ? 60 : 50;
+                if (s.jobs.filter((j) => ['queued', 'processing'].includes(j.status)).length + phones.length > capacity)
+                    throw new WahaError('WAHA_RATE_LIMITED', 429, `The WhatsApp queue is full (${capacity} recipients maximum). Wait for it to finish.`);
                 // Bounded 24h admin preview; internal short-lived secrets never get a preview.
                 s.jobs = s.jobs.filter((j) => ['queued', 'processing'].includes(j.status) || j.createdAt > now() - 86_400_000);
                 if (s.jobs.length + phones.length > 500)
                     throw new WahaError('WAHA_RATE_LIMITED', 429, 'Daily WhatsApp outbox limit reached. Rest and try tomorrow.');
                 for (const phone of phones) s.jobs.push({ id: randomUUID(), batchId: data.requestId, phone,
-                    text: data.text, requestHash, configIdentity, status: 'queued', createdAt: now(), expiresAt: Math.min(now() + lifetimeMs, reminder?.expiresAt ?? Infinity),
+                    text: data.text, requestHash, configIdentity, priority, status: 'queued', createdAt: now(), expiresAt: Math.min(now() + lifetimeMs, reminder?.expiresAt ?? Infinity),
                     ...(reminder ? { reminder } : {}),
-                    ...(lifetimeMs >= 86_400_000 ? { preview: data.text, previewExpiresAt: now() + 86_400_000 } : {}) });
+                    ...(priority !== 'otp' && lifetimeMs >= 86_400_000 ? { preview: data.text, previewExpiresAt: now() + 86_400_000 } : {}) });
                 return { ok: true, queued: true, batchId: data.requestId };
             });
         },
         async view(key: string, adminId: string) {
             return store.change(key, adminId, (s) => {
                 settle(s);
-                return { paused: s.paused, nextAt: s.nextAt,
+                const waitingReason = !s.jobs.some((job) => job.status === 'queued') ? undefined
+                    : s.paused ? whatsAppWaitingReasons.restricted
+                    : Object.values(whatsAppWaitingReasons).includes(s.waitingReason as typeof whatsAppWaitingReasons[keyof typeof whatsAppWaitingReasons]) ? s.waitingReason : undefined;
+                return { paused: s.paused, nextAt: s.nextAt, ...(waitingReason ? { waitingReason } : {}),
                     jobs: s.jobs.map(({ text: _text, requestHash: _hash, configIdentity: _config,
                         messageId: _id, messageTimestamp: _timestamp, nextReceiptAt: _next, previewExpiresAt: _expiry, ...job }) => job).slice(-100) };
+            });
+        },
+        async resume(key: string, adminId: string, verify: () => Promise<{ configured: boolean; status: string }>, expectedIdentity?: string) {
+            const identity = expectedIdentity ?? await options.configIdentity(adminId);
+            const token = await store.change(key, adminId, (s) => s.restrictionToken);
+            let status: { configured: boolean; status: string };
+            try { status = await verify(); }
+            catch (error) {
+                if (error instanceof WahaError && error.code === 'WAHA_RESTRICTED')
+                    await store.change(key, adminId, restrictWhatsAppOutbox);
+                throw error;
+            }
+            if (!status.configured || status.status !== 'WORKING')
+                throw new WahaError('WAHA_NOT_READY', 409, whatsAppWaitingReasons.session);
+            if (await options.configIdentity(adminId) !== identity)
+                throw new WahaError('WAHA_CONFLICT', 409, 'WhatsApp configuration changed during recovery. Check the current session and try again.');
+            return store.change(key, adminId, (s) => {
+                if (s.restrictionToken !== token)
+                    throw new WahaError('WAHA_RESTRICTED', 409, 'WhatsApp settings or restrictions changed during recovery. Check the connection and restriction before trying again.');
+                s.paused = false;
+                delete s.waitingReason;
+                // Never reset pacing, contact history, claims or terminal results.
+                return { ok: true as const };
             });
         },
         async cancel(key: string, adminId: string) {
@@ -168,7 +225,7 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
                 await store.change(key, adminId, (s) => {
                     const current = s.jobs.find((j) => j.id === job.id);
                     if (!current || current.status !== 'accepted' || current.configIdentity !== currentIdentity) return;
-                    s.paused ||= restricted;
+                    if (restricted) restrictWhatsAppOutbox(s);
                     current.receiptCheckedAt = now();
                     if (receipt && receipt.messageId === current.messageId) applyWhatsAppReceipt(current, receipt);
                     else current.nextReceiptAt = now() + 900_000;
@@ -185,17 +242,17 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
                 const time = now();
                 if (s.paused) { s.nextAt = Math.max(s.nextAt, time + 60_000); return null; }
                 if (s.nextAt > time || s.jobs.some((j) => j.status === 'processing')) return null;
-                // An idle rest interval already counts as a break; do not add
-                // another full rest when sending resumes after a long pause.
-                if (s.nextAt <= time - safety.restMinutes * 60_000) { s.count = 0; s.windowStart = 0; }
-                if (s.count >= safety.batchSize || (s.windowStart && time - s.windowStart >= 3_600_000)) {
-                    s.nextAt = time + safety.restMinutes * 60_000 + gap(safety); s.count = 0; s.windowStart = 0; return null;
-                }
-                const next = s.jobs.find((j) => j.status === 'queued' && s.attempts.filter((a) => a.phone === j.phone).length < safety.perContactHourlyLimit);
+                const eligible = (j: WhatsAppJob) => j.status === 'queued'
+                    && s.attempts.filter((a) => a.phone === j.phone).length < safety.perContactHourlyLimit;
+                // Missing persisted priority is ordinary; preserve FIFO within each lane.
+                const next = s.jobs.find((j) => j.priority === 'otp' && eligible(j)) ?? s.jobs.find(eligible);
                 if (!next) {
                     s.nextAt = time + 60_000;
+                    if (s.jobs.some((j) => j.status === 'queued')) s.waitingReason = whatsAppWaitingReasons.contact;
+                    else delete s.waitingReason;
                     return null;
                 }
+                delete s.waitingReason;
                 next.status = 'processing'; next.startedAt = time;
                 s.windowStart ||= time; s.count++;
                 s.attempts.push({ phone: next.phone, at: time });
@@ -232,10 +289,8 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
                         current.nextReceiptAt = now() + 60_000;
                     }
                 }
-                s.paused ||= restricted;
-                if (s.count >= safety.batchSize) {
-                    s.nextAt = now() + safety.restMinutes * 60_000 + gap(safety); s.count = 0; s.windowStart = 0;
-                } else s.nextAt = now() + gap(safety);
+                if (restricted) restrictWhatsAppOutbox(s);
+                s.nextAt = now() + gap(safety);
             });
         },
     };

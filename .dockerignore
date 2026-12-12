@@ -1,4 +1,5 @@
 .git
+.backup
 .kilo
 .vscode
 .VSCodeCounter
@@ -13,6 +14,7 @@ node_modules
 **/dist
 **/*.log
 **/*.tsbuildinfo
+**/radii-before-migration-*.dump*
 _apps
 docs
 deploy/wireguard

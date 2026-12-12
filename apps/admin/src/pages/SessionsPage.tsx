@@ -1,10 +1,11 @@
+import '@mantine/dates/styles.css';
+
 import {
     Badge,
     Button,
     Card,
     Center,
     Group,
-    Loader,
     Modal,
     Select,
     SimpleGrid,
@@ -15,13 +16,15 @@ import {
     Title,
     UnstyledButton,
 } from '@mantine/core';
-import { DatePickerInput } from '@mantine/dates';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MdDelete, MdEdit, MdSearch } from 'react-icons/md';
+import { MdDelete, MdEdit, MdSearch, MdNetworkCheck } from 'react-icons/md';
 import { useSearchParams } from 'react-router-dom';
 
+import { DateRangePicker } from '@/components/DateRangePicker';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { SessionAdjustmentControls } from '@/components/Sessions/SessionAdjustmentControls';
 import { SessionDetailsDrawer } from '@/components/Sessions/SessionDetailsDrawer';
@@ -43,7 +46,7 @@ import {
 } from '@/lib/api';
 import { useAutoRefresh } from '@/lib/autoRefresh';
 import { warnBackgroundFailure } from '@/lib/clientError';
-import { dayjs } from '@/lib/dayjs';
+import { resolveDateRange, type DateRangeSelection } from '@/lib/dateRange';
 import { useDrawerHistory } from '@/lib/drawerHistory';
 import {
     formatBytes,
@@ -54,6 +57,7 @@ import {
 import { notifyResult } from '@/lib/notify';
 import { tableRowNumber, useTablePageSize } from '@/lib/pagination';
 import { useAdminSettings } from '@/lib/settings';
+import { useRememberedState } from '@/lib/tableState';
 import { TableRowActions } from '../components/TableRowActions';
 
 function SummaryCard({ label, value }: { label: string; value: string }) {
@@ -78,6 +82,8 @@ export default function SessionsPage() {
     // Deep links (e.g. "View sessions" from a PPPoE account card) seed the
     // search box via /sessions?q=<username>.
     const [searchParams] = useSearchParams();
+    const query = searchParams.get('q') ?? '';
+    const stateKey = `sessions.${JSON.stringify(query)}`;
     const { settings, loaded } = useAdminSettings();
     const [perPage, setPerPage] = useTablePageSize(
         settings.dashboard.perPage,
@@ -90,20 +96,25 @@ export default function SessionsPage() {
     const [error, setError] = useState<string | null>(null);
     const [detailsId, setDetailsId] = useDrawerHistory();
 
-    const [search, setSearch] = useState(searchParams.get('q') ?? '');
+    const [search, setSearch] = useRememberedState(`${stateKey}.search`, query);
     const [debouncedSearch] = useDebouncedValue(search, 300);
-    const [sessionStatus, setSessionStatus] = useState<string | null>(null);
-    const [sessionType, setSessionType] = useState<SessionTypeFilter | null>(
+    const [sessionStatus, setSessionStatus] = useRememberedState<string | null>(
+        `${stateKey}.status`, null,
+    );
+    const [sessionType, setSessionType] = useRememberedState<SessionTypeFilter | null>(
+        `${stateKey}.type`,
         null,
     );
-    const [sortBy, setSortBy] = useState<SessionSortKey>('startedAt');
-    const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
-    const [from, setFrom] = useState<Date | null>(null);
-    const [to, setTo] = useState<Date | null>(null);
-    const [dateRange, setDateRange] = useState<[string | null, string | null]>([
-        null,
-        null,
-    ]);
+    const [sortBy, setSortBy] = useRememberedState<SessionSortKey>(
+        `${stateKey}.sortBy`, 'startedAt',
+    );
+    const [sortDirection, setSortDirection] = useRememberedState<SortDirection>(
+        `${stateKey}.sortDirection`, 'desc',
+    );
+    const [dateRange, setDateRange] = useRememberedState<
+        DateRangeSelection | null
+    >(`${stateKey}.rangeSelection`, null);
+    const timezone = settings.appearance.timezone;
 
     const [confirmDisconnect, setConfirmDisconnect] =
         useState<SessionInfo | null>(null);
@@ -121,6 +132,7 @@ export default function SessionsPage() {
                 setLoading(true);
                 setError(null);
             }
+            const range = dateRange ? resolveDateRange(dateRange, timezone) : null;
             const res = await getRadiusSessions({
                 q: debouncedSearch.trim() || undefined,
                 live:
@@ -128,8 +140,8 @@ export default function SessionsPage() {
                         ? undefined
                         : sessionStatus === 'live',
                 sessionType: sessionType ?? undefined,
-                from: from ? from.toISOString() : undefined,
-                to: to ? to.toISOString() : undefined,
+                from: range?.from.toISOString(),
+                to: range?.to.toISOString(),
                 sortBy,
                 sortDirection,
                 page: pageToLoad,
@@ -150,8 +162,8 @@ export default function SessionsPage() {
             debouncedSearch,
             sessionStatus,
             sessionType,
-            from,
-            to,
+            dateRange,
+            timezone,
             sortBy,
             sortDirection,
             perPage,
@@ -164,8 +176,8 @@ export default function SessionsPage() {
         debouncedSearch,
         sessionStatus,
         sessionType,
-        from,
-        to,
+        dateRange,
+        timezone,
         sortBy,
         sortDirection,
         perPage,
@@ -243,15 +255,12 @@ export default function SessionsPage() {
         <PageLayout
             label='Sessions page content'
             header={
-                <Group justify='space-between'>
-                    <Stack gap={4}>
-                        <Title order={3}>Sessions</Title>
-                        <Text size='sm' c='dimmed'>
-                            RADIUS accounting history and currently connected
-                            users.
-                        </Text>
-                    </Stack>
-                </Group>
+                <Stack gap={4}>
+                    <Title order={3}>Sessions</Title>
+                    <Text size='sm' c='dimmed'>
+                        RADIUS accounting history and currently connected users.
+                    </Text>
+                </Stack>
             }
         >
             {!loading && !error && (
@@ -314,41 +323,33 @@ export default function SessionsPage() {
                     ]}
                     w={{ base: '100%', sm: 140 }}
                 />
-                <DatePickerInput
-                    type='range'
-                    allowSingleDateInRange
-                    aria-label='Sessions date range'
-                    placeholder='Date range'
+                <DateRangePicker
+                    timezone={timezone}
                     value={dateRange}
-                    onChange={(range) => {
-                        setDateRange(range);
-                        if (range[0] && range[1]) {
-                            setFrom(dayjs(range[0]).startOf('day').toDate());
-                            setTo(dayjs(range[1]).endOf('day').toDate());
-                        } else if (!range[0] && !range[1]) {
-                            setFrom(null);
-                            setTo(null);
-                        }
-                    }}
-                    valueFormat='DD MMM YYYY'
+                    onChange={setDateRange}
+                    label={null}
                     clearable
+                    aria-label='Sessions date range'
                     clearButtonProps={{
                         'aria-label': 'Clear sessions date range',
                     }}
+                    disabled={!loaded}
                     w={{ base: '100%', sm: 300 }}
                 />
             </TableFilters>
 
             {loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading sessions' />
                 </Center>
             ) : error ? (
                 <Text c='red'>{error}</Text>
             ) : sessions.length === 0 ? (
-                <Text c='dimmed' py='xl' ta='center'>
-                    No sessions match.
-                </Text>
+                <AccountingEmptyState
+                    icon={<MdNetworkCheck size={28} aria-hidden />}
+                    title='No sessions match'
+                    description='Try adjusting your search, filters, or date range to find sessions.'
+                />
             ) : (
                 <PageTableScrollContainer
                     minWidth={1200}
@@ -524,32 +525,27 @@ export default function SessionsPage() {
                                         </Text>
                                     </Table.Td>
                                     <Table.Td className='admin-table-actions'>
-                                        {s.live ? (
-                                            <TableRowActions
-                                                gap={4}
-                                                actions={[
-                                                    {
-                                                        label: 'Adjust session',
-                                                        ariaLabel: 'Edit session',
-                                                        icon: <MdEdit size={16} />,
-                                                        onClick: () =>
-                                                            setEditSession(s),
-                                                    },
-                                                    {
-                                                        label: 'Disconnect',
-                                                        ariaLabel: 'Disconnect session',
-                                                        icon: <MdDelete size={16} />,
-                                                        color: 'red',
-                                                        onClick: () =>
-                                                            setConfirmDisconnect(s),
-                                                    },
-                                                ]}
-                                            />
-                                        ) : (
-                                            <Text ta='right' c='dimmed'>
-                                                —
-                                            </Text>
-                                        )}
+                                        <TableRowActions
+                                            actions={[
+                                                {
+                                                    label: 'Adjust time / bandwidth',
+                                                    ariaLabel: 'Edit session',
+                                                    icon: <MdEdit size={16} />,
+                                                    disabled: !s.live,
+                                                    onClick: () =>
+                                                        setEditSession(s),
+                                                },
+                                                {
+                                                    label: 'Disconnect',
+                                                    ariaLabel: 'Disconnect session',
+                                                    icon: <MdDelete size={16} />,
+                                                    color: 'red',
+                                                    disabled: !s.live,
+                                                    onClick: () =>
+                                                        setConfirmDisconnect(s),
+                                                },
+                                            ]}
+                                        />
                                     </Table.Td>
                                 </Table.Tr>
                             ))}
@@ -625,7 +621,7 @@ export default function SessionsPage() {
             <Modal
                 opened={editSession !== null}
                 onClose={() => setEditSession(null)}
-                title='Adjust session'
+                title='Adjust session time / bandwidth'
                 centered
             >
                 {editError ? (
@@ -638,7 +634,7 @@ export default function SessionsPage() {
                     />
                 ) : (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading session adjustment details' />
                     </Center>
                 )}
             </Modal>

@@ -1,0 +1,12 @@
+.header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: var(--mantine-spacing-md);
+}
+
+@media (min-width: 700px) {
+    .header {
+        grid-template-columns: minmax(0, 1fr) 320px;
+    }
+}

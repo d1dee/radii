@@ -1,3 +1,5 @@
+import '@mantine/charts/styles.css';
+
 import { BarChart } from '@mantine/charts';
 import {
     ActionIcon,
@@ -10,8 +12,9 @@ import {
     Text,
 } from '@mantine/core';
 import { useState } from 'react';
-import { MdChevronLeft, MdChevronRight } from 'react-icons/md';
+import { MdChevronLeft, MdChevronRight, MdPayments } from 'react-icons/md';
 
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import type { AdminReports } from '@/lib/api';
 import { formatMoney, formatPackageTitle } from '@/lib/format';
 
@@ -115,9 +118,11 @@ function RevenueChartCard({
                     {formatMoney(data.reduce((total, entry) => total + entry.revenue, 0))}
                 </Text>
                 {data.length === 0 ? (
-                    <Text size='sm' c='dimmed' py='xl'>
-                        No paid {service} purchases in this range.
-                    </Text>
+                    <AccountingEmptyState
+                        icon={<MdPayments size={28} aria-hidden />}
+                        title={`No ${service} revenue in this range`}
+                        description={`No paid ${service} purchases were recorded in the selected date range. Try selecting another range.`}
+                    />
                 ) : (
                     <ScrollArea.Autosize mah={420} type='auto' offsetScrollbars>
                         <BarChart

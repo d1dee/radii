@@ -7,6 +7,7 @@
 *.key
 node_modules
 .backup
+radii-before-migration-*.dump*
 .vscode
 build
 *.lock
@@ -48,4 +49,5 @@ _apps
 tests/
 *.py
 *.*.ts
+!apps/affiliates/vite.config.ts
 MEMORY.md

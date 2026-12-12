@@ -1,5 +1,4 @@
 import {
-    ApiErrorType,
     type AdminSettings,
     type AdminSettingsInput,
     type ApiEnvelope,
@@ -10,6 +9,7 @@ import {
     type PackageAudienceConditions,
     type PackageEligibility,
 } from '@shared/index';
+import { ApiErrorType } from '@shared/consts/errors';
 
 import { getErrorDiagnostic } from '@/lib/clientError';
 import { adminLogger } from '@/lib/logging';
@@ -594,6 +594,8 @@ export type AdminCustomerOption = {
     value: string;
     label: string;
     displayName: string;
+    internalName: string | null;
+    location: string | null;
     phoneNumber: string;
     summary: {
         spend30Days: number;
@@ -1000,6 +1002,11 @@ export function createAdminUserActivation(
 
 // Mirrors the API's ActivationStatus (apps/api/src/lib/radius/client.ts).
 export type AdminActivationRow = {
+    bandwidth?: {
+        uploadRate: number;
+        downloadRate: number;
+        overridden: boolean;
+    };
     activationId: string;
     userId: string;
     username: string;
@@ -1362,7 +1369,12 @@ export function deactivateActivation(id: string) {
 
 export function updateActivation(
     id: string,
-    body: { expireAt: string; remainingSeconds: number },
+    body: {
+        expireAt: string;
+        remainingSeconds: number;
+        uploadRate?: number;
+        downloadRate?: number;
+    },
 ) {
     return request<{ ok: boolean; message: string }>(
         `/admin/activations/${id}`,
@@ -1415,6 +1427,11 @@ export function getRadiusSessions(query: ListRadiusSessionsQuery = {}) {
 
 export type AdminSessionDetail = {
     adjustments: {
+        bandwidth?: {
+            uploadRate: number;
+            downloadRate: number;
+            overridden: boolean;
+        };
         remainingSeconds: number | null;
         timeBank: boolean;
         bonusRemainingSeconds: number;
@@ -1466,6 +1483,7 @@ export type AdminSessionDetail = {
                 | 'limits_adjusted'
                 | 'session_timeout_adjusted'
                 | 'session_fup_activated'
+                | 'session_bandwidth_adjusted'
                 | 'session_bonus_added';
             actor: {
                 type: 'admin' | 'customer' | 'system';
@@ -1565,6 +1583,17 @@ export function activateSessionFup(radacctId: string) {
     );
 }
 
+export function editSessionBandwidth(
+    radacctId: string,
+    rates: { uploadRate: number; downloadRate: number },
+) {
+    return request<{ ok: boolean; message: string }>(
+        `/admin/radius/sessions/${radacctId}/bandwidth`,
+        rates,
+        { method: 'PUT' },
+    );
+}
+
 export function addSessionBonus(radacctId: string, additionalSeconds: number) {
     return request<{ ok: boolean; message: string }>(
         `/admin/radius/sessions/${radacctId}/bonus`,
@@ -1655,8 +1684,6 @@ export type WhatsAppConfig = {
 export type WhatsAppSafetySettings = {
     minDelaySeconds: number;
     maxDelaySeconds: number;
-    batchSize: number;
-    restMinutes: number;
     perContactHourlyLimit: number;
 };
 export type WhatsAppConfigInput = {
@@ -1696,7 +1723,7 @@ export type WhatsAppOutboxJob = {
     createdAt: number; expiresAt: number; startedAt?: number; result?: string;
     preview?: string; sentAt?: number; ack?: number; receiptCheckedAt?: number;
 };
-export type WhatsAppOutbox = { paused: boolean; nextAt: number; jobs: WhatsAppOutboxJob[] };
+export type WhatsAppOutbox = { paused: boolean; nextAt: number; waitingReason?: string; jobs: WhatsAppOutboxJob[] };
 
 export function getWhatsAppOutbox(signal: AbortSignal) {
     return request<WhatsAppOutbox>('/admin/whatsapp/outbox', undefined, { signal, cache: 'no-store' });
@@ -1704,6 +1731,10 @@ export function getWhatsAppOutbox(signal: AbortSignal) {
 
 export function cancelWhatsAppOutbox(signal: AbortSignal) {
     return request<{ ok: true }>('/admin/whatsapp/outbox', undefined, { method: 'DELETE', signal });
+}
+
+export function resumeWhatsAppOutbox(signal: AbortSignal) {
+    return request<{ ok: true }>('/admin/whatsapp/outbox/resume', undefined, { method: 'POST', signal });
 }
 
 export function sendWhatsAppText(body: { phones: string[]; text: string; requestId: string }, signal: AbortSignal) {

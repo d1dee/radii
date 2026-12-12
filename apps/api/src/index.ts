@@ -2,6 +2,7 @@ import { ApiErrorType } from '@radii/shared';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { adminAuth } from './adminAuth';
+import { affiliateAuth } from './affiliateAuth';
 import { auth } from './auth';
 import { closeDb } from './db';
 import { env } from './env';
@@ -32,7 +33,7 @@ app.use(httpLogger as unknown as MiddlewareHandler<{ Variables: AppVariables }>)
 app.use(
     '/api/*',
     cors({
-        origin: [...env.frontendUrls, ...env.adminFrontendUrls],
+        origin: [...env.frontendUrls, ...env.adminFrontendUrls, ...env.affiliateFrontendUrls],
         allowHeaders: ['Content-Type', 'Authorization'],
         allowMethods: ['POST', 'GET', 'OPTIONS', 'PUT', 'DELETE'],
         exposeHeaders: ['Content-Length', 'X-Request-Id'],
@@ -108,6 +109,7 @@ app.on(['POST', 'GET'], '/api/auth/*', (c) => auth.handler(c.req.raw));
 app.on(['POST', 'GET'], '/api/admin/auth/*', (c) =>
     adminAuth.handler(c.req.raw),
 );
+app.on(['POST', 'GET'], '/api/affiliates/auth/*', c => affiliateAuth.handler(c.req.raw));
 
 // Hotspot REST routes (mounted at /api/hotspot).
 app.route('/api', routes);

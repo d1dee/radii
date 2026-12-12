@@ -1,5 +1,6 @@
-import { Button, Loader, Stack, Text } from '@mantine/core';
+import { Button, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
+import { ResourceLoader } from './LoadingDialog.tsx';
 import {
     completeLoginRequest,
     LOGIN_REQUEST_KEY,
@@ -77,10 +78,7 @@ export function HotspotLoginRedirect({ id }: { id: string }) {
     if (!redirect) {
         return (
             <Stack align='center' gap='sm' mt='xl'>
-                <Loader />
-                <Text size='sm' c='dimmed'>
-                    Finalizing your connection&hellip;
-                </Text>
+                <ResourceLoader label='Finalizing your connection...' />
             </Stack>
         );
     }

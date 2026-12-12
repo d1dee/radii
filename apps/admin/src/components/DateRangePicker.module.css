@@ -1,0 +1,23 @@
+.input {
+    font-size: var(
+        --input-description-size,
+        calc(var(--mantine-font-size-sm) - 0.125rem * var(--mantine-scale))
+    );
+}
+
+@media (max-width: 36em) {
+    .datePickerRoot {
+        flex-direction: column;
+        max-width: calc(100vw - 2rem);
+    }
+
+    .presetsList {
+        flex-direction: row;
+        flex-wrap: wrap;
+        border-inline-end: 0;
+        padding-inline-end: 0;
+        margin-inline-end: 0;
+        margin-bottom: var(--mantine-spacing-xs);
+        max-width: 17rem;
+    }
+}

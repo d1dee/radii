@@ -28,6 +28,8 @@ export const transaction = pgTable(
             .default('pending')
             .notNull(),
         provider: text('provider').notNull(),
+        // Nullable for historical/unsupported providers; null is NOT production.
+        paymentProvenance: jsonb('payment_provenance'),
         providerTransactionId: text('provider_transaction_id'),
         providerReference: text('provider_reference'),
         description: text('description'),

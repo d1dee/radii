@@ -7,7 +7,6 @@ import {
     Drawer,
     Grid,
     Group,
-    Loader,
     Stack,
     Table,
     Text,
@@ -18,10 +17,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
     MdArchive,
     MdEdit,
+    MdPayments,
     MdRestore,
 } from 'react-icons/md';
 
 import { TablePagination } from '@/components/TablePagination';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import {
     getAdminPackage,
     getAllNasDevices,
@@ -252,7 +254,7 @@ export function PackageDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !pkg || !analytics ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading package details' />
                 </Center>
             ) : (
                 <Stack gap='lg'>
@@ -403,7 +405,10 @@ export function PackageDetailsDrawer({
                         ) : null}
                     </Grid>
 
-                    <Divider label='Analytics' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Analytics</Title>}
+                        labelPosition='left'
+                    />
 
                     <Grid>
                         <Grid.Col span={{ base: 12, xs: 6, sm: 4 }}>
@@ -456,10 +461,17 @@ export function PackageDetailsDrawer({
                         </Grid.Col>
                     </Grid>
 
-                    <Divider label='Recent payments' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Recent payments</Title>}
+                        labelPosition='left'
+                    />
 
                     {analytics.recentPayments.payments.length === 0 ? (
-                        <Text c='dimmed'>No payments yet.</Text>
+                        <AccountingEmptyState
+                            icon={<MdPayments size={28} aria-hidden />}
+                            title='No payments yet'
+                            description='Payments recorded for this package will appear here.'
+                        />
                     ) : (
                         <Table.ScrollContainer
                             minWidth={560}

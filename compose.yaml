@@ -38,6 +38,7 @@ services:
             dockerfile: deploy/Dockerfile
             args:
                 API_URL: ${API_URL:-}
+                MIGRATION_BACKUP_DIR: ${MIGRATION_BACKUP_DIR:-/var/lib/radii/backups}
         image: radii:latest
         restart: unless-stopped
         stop_grace_period: 30s
@@ -58,6 +59,7 @@ services:
             WG_MANAGE_PEERS: 'true'
             WG_USE_SUDO: 'false'
             RADIUS_CONFIG_DIR: /etc/raddb
+            MIGRATION_BACKUP_DIR: ${MIGRATION_BACKUP_DIR:-/var/lib/radii/backups}
         cap_add:
             - NET_ADMIN
         networks:
@@ -73,6 +75,9 @@ services:
             - '8082'
             - '8083'
         volumes:
+            # Contains full database backups with customer data; restrict access and
+            # manage retention/off-host copies. Do not remove with docker compose down -v.
+            - migration_backups:${MIGRATION_BACKUP_DIR:-/var/lib/radii/backups}
             # Existing certificates are supplied by raddb/certs; do not hide them.
             - type: bind
               source: /home/radii/raddb
@@ -95,6 +100,7 @@ services:
 
 volumes:
     postgres_data:
+    migration_backups:
 
 networks:
     dokploy-network:

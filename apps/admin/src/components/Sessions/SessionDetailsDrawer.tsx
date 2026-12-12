@@ -8,16 +8,17 @@ import {
     Drawer,
     Grid,
     Group,
-    Loader,
     SimpleGrid,
     Stack,
     Text,
     Title,
 } from '@mantine/core';
 import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { MdDelete, MdEdit } from 'react-icons/md';
+import { MdDelete, MdEdit, MdHistory } from 'react-icons/md';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 
 import {
     getAdminSession,
@@ -28,6 +29,7 @@ import {
 import {
     formatBytes,
     formatDateTime,
+    formatPackageRate,
     formatPaymentAmount,
     formatSeconds,
     formatSpeed,
@@ -52,6 +54,7 @@ const EVENT_LABELS: Record<ActivationEvent['type'], string> = {
     limits_adjusted: 'Activation limits adjusted',
     session_timeout_adjusted: 'Session timeout adjusted',
     session_fup_activated: 'Session FUP activated',
+    session_bandwidth_adjusted: 'Session bandwidth adjusted',
     session_bonus_added: 'Additional session time added',
 };
 
@@ -212,7 +215,7 @@ export function SessionDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !detail || !session ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading session details' />
                 </Center>
             ) : (
                 <Stack gap='lg'>
@@ -242,7 +245,10 @@ export function SessionDetailsDrawer({
                         </Group>
                     </Group>
 
-                    <Divider label='Connection' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Connection</Title>}
+                        labelPosition='left'
+                    />
 
                     <Grid>
                         <Grid.Col span={{ base: 12, sm: 6 }}>
@@ -329,7 +335,10 @@ export function SessionDetailsDrawer({
                         </Grid.Col>
                     </Grid>
 
-                    <Divider label='Usage' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Usage</Title>}
+                        labelPosition='left'
+                    />
 
                     <SimpleGrid cols={{ base: 2, sm: 4 }}>
                         <LinkedCard label='Duration'>
@@ -357,7 +366,10 @@ export function SessionDetailsDrawer({
 
                     {sessionId ? <ThroughputChart key={sessionId} kind='session' id={sessionId} /> : null}
 
-                    <Divider label='Linked records' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Linked records</Title>}
+                        labelPosition='left'
+                    />
                     {detail.activation ? (
                         <LinkedCard label='Activation'>
                             <Group justify='space-between' align='flex-start'>
@@ -535,7 +547,7 @@ export function SessionDetailsDrawer({
                     {session.live ? (
                         <>
                             <Divider
-                                label='Adjust session'
+                                label={<Title order={5}>Adjust session</Title>}
                                 labelPosition='left'
                             />
                             <Card withBorder padding='md' radius='md'>
@@ -553,13 +565,15 @@ export function SessionDetailsDrawer({
                     {detail.activation ? (
                         <>
                             <Divider
-                                label='Activation audit'
+                                label={<Title order={5}>Activation audit</Title>}
                                 labelPosition='left'
                             />
                             {auditItems.length === 0 ? (
-                                <Text size='sm' c='dimmed'>
-                                    No lifecycle or accounting history recorded.
-                                </Text>
+                                <AccountingEmptyState
+                                    icon={<MdHistory size={28} aria-hidden />}
+                                    title='No activation history'
+                                    description='No lifecycle events or accounting usage have been recorded for this activation.'
+                                />
                             ) : (
                                 <Stack gap='xs'>
                                     {auditItems.map((item) => {
@@ -683,6 +697,14 @@ export function SessionDetailsDrawer({
                                             event.metadata,
                                             'additionalSeconds',
                                         );
+                                        const rateLimit =
+                                            typeof event.metadata.rateLimit === 'string'
+                                                ? /^(\d+)k\/(\d+)k$/.exec(event.metadata.rateLimit)
+                                                : null;
+                                        const uploadRate = metadataNumber(event.metadata, 'uploadRate')
+                                            ?? (rateLimit ? Number(rateLimit[1]) : null);
+                                        const downloadRate = metadataNumber(event.metadata, 'downloadRate')
+                                            ?? (rateLimit ? Number(rateLimit[2]) : null);
                                         return (
                                             <Card
                                                 key={`event-${event.id}`}
@@ -764,20 +786,15 @@ export function SessionDetailsDrawer({
                                                                 )}
                                                             </Text>
                                                         ) : null}
-                                                        {event.type ===
-                                                            'session_fup_activated' &&
-                                                        typeof event.metadata
-                                                            .rateLimit ===
-                                                            'string' ? (
+                                                        {(event.type === 'session_fup_activated' ||
+                                                            event.type === 'session_bandwidth_adjusted') &&
+                                                        downloadRate !== null && uploadRate !== null ? (
                                                             <Text size='xs'>
-                                                                FUP rate limit:{' '}
-                                                                <Code>
-                                                                    {
-                                                                        event
-                                                                            .metadata
-                                                                            .rateLimit
-                                                                    }
-                                                                </Code>
+                                                                {event.type === 'session_fup_activated'
+                                                                    ? 'FUP rate limit'
+                                                                    : 'Bandwidth limit'}:{' '}
+                                                                Download {formatPackageRate(downloadRate)}
+                                                                {' · '}Upload {formatPackageRate(uploadRate)}
                                                             </Text>
                                                         ) : null}
                                                     </Stack>

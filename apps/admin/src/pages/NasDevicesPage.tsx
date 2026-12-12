@@ -7,7 +7,6 @@ import {
     Center,
     Code,
     Group,
-    Loader,
     Modal,
     Select,
     SimpleGrid,
@@ -23,10 +22,12 @@ import { schemaResolver, useForm } from '@mantine/form';
 import { useDebouncedValue } from '@mantine/hooks';
 import { generateSetupScriptSchema } from '@shared/index';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MdAdd, MdDelete, MdEdit, MdSearch, MdTerminal } from 'react-icons/md';
+import { MdAdd, MdDelete, MdEdit, MdRouter, MdSearch, MdTerminal } from 'react-icons/md';
 import { useNavigate } from 'react-router-dom';
 
 import { PageLayout } from '@/components/Layout/PageLayout';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { PageTableScrollContainer } from '@/components/PageTableScrollContainer';
 import { NasDetailsDrawer } from '@/components/NasDevices/NasDetailsDrawer';
 import {
@@ -54,6 +55,7 @@ import { formatDateTime, formatDayTime } from '@/lib/format';
 import { notifyResult } from '@/lib/notify';
 import { tableRowNumber, useTablePageSize } from '@/lib/pagination';
 import { useAdminSettings } from '@/lib/settings';
+import { useRememberedState } from '@/lib/tableState';
 import {
     nasDeviceOsLabel,
     nasDeviceStatusColors,
@@ -119,12 +121,20 @@ export default function NasDevicesPage() {
     const [deleteStep, setDeleteStep] = useState<'warning' | 'confirm'>('warning');
     const [deleteName, setDeleteName] = useState('');
 
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useRememberedState('nasDevices.search', '');
     const [debouncedSearch] = useDebouncedValue(search, 300);
-    const [status, setStatus] = useState<string | null>(null);
-    const [connection, setConnection] = useState<string | null>(null);
-    const [sortBy, setSortBy] = useState<NasDeviceSortKey | null>(null);
-    const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+    const [status, setStatus] = useRememberedState<string | null>(
+        'nasDevices.status', null,
+    );
+    const [connection, setConnection] = useRememberedState<string | null>(
+        'nasDevices.connection', null,
+    );
+    const [sortBy, setSortBy] = useRememberedState<NasDeviceSortKey | null>(
+        'nasDevices.sortBy', null,
+    );
+    const [sortDirection, setSortDirection] = useRememberedState<SortDirection>(
+        'nasDevices.sortDirection', 'asc',
+    );
     const loadRequest = useRef(0);
 
     const [scriptDevice, setScriptDevice] = useState<NasDeviceRow | null>(null);
@@ -433,16 +443,24 @@ export default function NasDevicesPage() {
 
             {loading ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading NAS devices' />
                 </Center>
             ) : error ? (
                 <Text c='red'>{error}</Text>
             ) : devices.length === 0 ? (
-                <Text c='dimmed' py='xl' ta='center'>
-                    {debouncedSearch || status || connection
-                        ? 'No devices match.'
-                        : 'No NAS devices yet. Add one to get started.'}
-                </Text>
+                <AccountingEmptyState
+                    icon={<MdRouter size={28} aria-hidden />}
+                    title={
+                        debouncedSearch || status || connection
+                            ? 'No devices match'
+                            : 'No NAS devices yet'
+                    }
+                    description={
+                        debouncedSearch || status || connection
+                            ? 'Try adjusting your search or filters to find devices.'
+                            : 'Add a NAS device to get started.'
+                    }
+                />
             ) : (
                 <PageTableScrollContainer
                     minWidth={1200}
@@ -609,7 +627,6 @@ export default function NasDevicesPage() {
                                     </Table.Td>
                                     <Table.Td className='admin-table-actions'>
                                         <TableRowActions
-                                            gap='xs'
                                             actions={[
                                                 {
                                                     label: 'Setup script',
@@ -662,7 +679,7 @@ export default function NasDevicesPage() {
             >
                 {scriptLoading ? (
                     <Center py='xl'>
-                        <Loader />
+                        <ResourceLoader label='Loading NAS setup script' />
                     </Center>
                 ) : scriptRow ? (
                     <Stack gap='md'>

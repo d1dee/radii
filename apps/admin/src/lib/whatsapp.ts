@@ -5,7 +5,7 @@ export const whatsAppStates: Record<WhatsAppStatus, { label: string; color: stri
     DISABLED: { label: 'Not configured', color: 'gray', description: 'Set your WAHA URL and API key in Settings / Messaging, or explicitly select an available global configuration there.' },
     NOT_CREATED: { label: 'Not connected', color: 'gray', description: 'Add a WhatsApp account to create and start your admin connection.' },
     STOPPED: { label: 'Stopped', color: 'gray', description: 'Start the connection to reconnect your account or get a pairing QR code.' },
-    STARTING: { label: 'Starting', color: 'blue', description: 'WhatsApp is starting. Connection status updates automatically.' },
+    STARTING: { label: 'Starting', color: 'blue', description: 'WhatsApp is starting. If a QR code appears below, scan it to link your account. Connection status updates automatically.' },
     SCAN_QR_CODE: { label: 'Scan QR code', color: 'yellow', description: 'Link your WhatsApp account using the QR code below. The code refreshes automatically.' },
     WORKING: { label: 'Connected', color: 'green', description: 'Your WhatsApp account is connected and ready to send messages.' },
     FAILED: { label: 'Connection failed', color: 'red', description: 'Restart the connection to try again. If it keeps failing, contact the server operator.' },
@@ -25,12 +25,10 @@ export function isWhatsAppConfig(value: unknown): value is WhatsAppConfig {
 }
 
 export function validateWhatsAppConfig({ baseUrl, apiKey, clearApiKey, safety }: WhatsAppConfigInput) {
-    if (safety && (!Number.isInteger(safety.minDelaySeconds) || safety.minDelaySeconds < 30 || safety.minDelaySeconds > 3599
+    if (safety && (!Number.isInteger(safety.minDelaySeconds) || safety.minDelaySeconds < 0 || safety.minDelaySeconds > 3599
         || !Number.isInteger(safety.maxDelaySeconds) || safety.maxDelaySeconds <= safety.minDelaySeconds || safety.maxDelaySeconds > 3600
-        || !Number.isInteger(safety.batchSize) || safety.batchSize < 1 || safety.batchSize > 10
-        || !Number.isInteger(safety.restMinutes) || safety.restMinutes < 60 || safety.restMinutes > 1440
         || !Number.isInteger(safety.perContactHourlyLimit) || safety.perContactHourlyLimit < 1 || safety.perContactHourlyLimit > 4))
-        return 'Use a random delay of 30-3600 seconds (maximum greater than minimum), 1-10 messages per batch, 60-1440 rest minutes and 1-4 messages per contact per hour.';
+        return 'Use a minimum delay of 0-3599 seconds, a maximum of 31-3600 seconds (greater than minimum), and 1-4 messages per contact per hour.';
     if (baseUrl) {
         try {
             const url = new URL(baseUrl);
@@ -73,6 +71,7 @@ export function isWhatsAppOutbox(value: unknown): value is WhatsAppOutbox {
     if (!value || typeof value !== 'object') return false;
     const outbox = value as WhatsAppOutbox;
     return typeof outbox.paused === 'boolean' && Number.isFinite(outbox.nextAt)
+        && (outbox.waitingReason === undefined || (typeof outbox.waitingReason === 'string' && outbox.waitingReason.length <= 1000))
         && Array.isArray(outbox.jobs) && outbox.jobs.length <= 100
         && outbox.jobs.every((j) => j && typeof j.id === 'string' && typeof j.batchId === 'string'
             && typeof j.phone === 'string' && /^\d{8,15}$/.test(j.phone)

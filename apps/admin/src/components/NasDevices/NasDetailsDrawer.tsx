@@ -8,19 +8,26 @@ import {
     Drawer,
     Grid,
     Group,
-    Loader,
     Stack,
     Table,
     Text,
     Title,
 } from '@mantine/core';
 import { ArchivedPackageBadge } from '@/components/Packages/ArchivedPackageBadge';
+import { ResourceLoader } from '@/components/Layout/LoadingContent';
 import { ThroughputChart } from '@/components/Sessions/ThroughputChart';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { MdDelete, MdEdit, MdTerminal } from 'react-icons/md';
+import {
+    MdDelete,
+    MdEdit,
+    MdInventory2,
+    MdPayments,
+    MdTerminal,
+} from 'react-icons/md';
 
 import { TablePagination } from '@/components/TablePagination';
+import { AccountingEmptyState } from '@/components/Accounting/AccountingTable';
 import {
     getAllAdminPackages,
     getNasDevice,
@@ -257,7 +264,7 @@ export function NasDetailsDrawer({
                 <Text c='red'>{error}</Text>
             ) : !device || !analytics ? (
                 <Center py='xl'>
-                    <Loader />
+                    <ResourceLoader label='Loading NAS device details' />
                 </Center>
             ) : (
                 <Stack gap='lg'>
@@ -329,7 +336,10 @@ export function NasDetailsDrawer({
                         </Grid.Col>
                     </Grid>
 
-                    <Divider label='Setup script' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Setup script</Title>}
+                        labelPosition='left'
+                    />
 
                     {scriptRow ? (
                         <Group gap='xs'>
@@ -353,7 +363,10 @@ export function NasDetailsDrawer({
                         </Text>
                     )}
 
-                    <Divider label='WireGuard tunnel' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>WireGuard tunnel</Title>}
+                        labelPosition='left'
+                    />
 
                     {device.wgClientIp || device.wgPublicKey ? (
                         <Grid>
@@ -402,15 +415,20 @@ export function NasDetailsDrawer({
                     )}
 
                     <Divider
-                        label={`Packages (${analytics.packages.active} active of ${analytics.packages.total})`}
+                        label={
+                            <Title order={5}>
+                                {`Packages (${analytics.packages.active} active of ${analytics.packages.total})`}
+                            </Title>
+                        }
                         labelPosition='left'
                     />
 
                     {linkedPackages.length === 0 ? (
-                        <Text size='sm' c='orange'>
-                            No packages linked — nothing is offered on this
-                            device
-                        </Text>
+                        <AccountingEmptyState
+                            icon={<MdInventory2 size={28} aria-hidden />}
+                            title='No linked packages'
+                            description='No packages are offered on this device. Link a package to make it available here.'
+                        />
                     ) : (
                         <Group>
                             {linkedPackages.map((pkg) => (
@@ -429,7 +447,10 @@ export function NasDetailsDrawer({
                         </Group>
                     )}
 
-                    <Divider label='Analytics' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Analytics</Title>}
+                        labelPosition='left'
+                    />
 
                     {nasDeviceId ? (
                         <ThroughputChart
@@ -499,10 +520,17 @@ export function NasDetailsDrawer({
                         </Grid.Col>
                     </Grid>
 
-                    <Divider label='Recent payments' labelPosition='left' />
+                    <Divider
+                        label={<Title order={5}>Recent payments</Title>}
+                        labelPosition='left'
+                    />
 
                     {analytics.recentPayments.payments.length === 0 ? (
-                        <Text c='dimmed'>No payments yet.</Text>
+                        <AccountingEmptyState
+                            icon={<MdPayments size={28} aria-hidden />}
+                            title='No payments yet'
+                            description='Payments recorded for this NAS device will appear here.'
+                        />
                     ) : (
                         <Table.ScrollContainer
                             minWidth={720}

@@ -1,24 +1,21 @@
 import '@mantine/core/styles.css';
-import '@mantine/notifications/styles.css';
 import '@mantine/dates/styles.css';
-import '@mantine/charts/styles.css';
+import '@mantine/notifications/styles.css';
 import '@radii/ui/fonts.css';
 import './admin.css';
 
-import { Center, Loader, MantineProvider } from '@mantine/core';
+import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { lazy, Suspense } from 'react';
 import {
     createBrowserRouter,
     createRoutesFromElements,
-    Outlet,
     Route,
     RouterProvider,
 } from 'react-router-dom';
 
 import { RequireAdmin } from '@/components/Auth/RequireAdmin';
-import { AppLayout } from '@/components/Layout/AppLayout';
-import { SettingsProvider } from '@/lib/settings';
+import { LoadingContent } from '@/components/Layout/LoadingContent';
 import { adminCssVariables, adminTheme } from './theme';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
@@ -28,6 +25,7 @@ const PackageFormPage = lazy(() => import('@/pages/PackageFormPage'));
 const PackagePortalPage = lazy(() => import('@/pages/PackagePortalPage'));
 const PackagesPage = lazy(() => import('@/pages/PackagesPage'));
 const PaymentsPage = lazy(() => import('@/pages/PaymentsPage'));
+const AffiliateAccountingPage = lazy(() => import('@/pages/AffiliateAccountingPage'));
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const MessagingPage = lazy(() => import('@/pages/MessagingPage'));
 const SessionsPage = lazy(() => import('@/pages/SessionsPage'));
@@ -39,6 +37,9 @@ const ForgotPasswordPage = lazy(
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'));
 const VerifyEmailPage = lazy(() => import('@/pages/auth/VerifyEmailPage'));
+const AuthenticatedLayout = lazy(
+    () => import('@/components/Layout/AuthenticatedLayout'),
+);
 
 const router = createBrowserRouter(
     createRoutesFromElements(
@@ -52,17 +53,17 @@ const router = createBrowserRouter(
                 path='/'
                 element={
                     <RequireAdmin>
-                        <SettingsProvider>
-                            <AppLayout>
-                                <Outlet />
-                            </AppLayout>
-                        </SettingsProvider>
+                        <Suspense fallback={<LoadingContent fullPage />}>
+                            <AuthenticatedLayout />
+                        </Suspense>
                     </RequireAdmin>
                 }
             >
                 <Route index element={<DashboardPage />} />
                 <Route path='users' element={<UsersPage />} />
                 <Route path='payments' element={<PaymentsPage />} />
+                <Route path='affiliate-accounting' element={<AffiliateAccountingPage />} />
+                <Route path='affiliate-accounting/:affiliateId' element={<AffiliateAccountingPage />} />
                 <Route path='sessions' element={<SessionsPage />} />
                 <Route path='reports' element={<ReportsPage />} />
                 <Route path='messaging' element={<MessagingPage />} />
@@ -91,13 +92,7 @@ export default function App() {
             defaultColorScheme='auto'
         >
             <Notifications />
-            <Suspense
-                fallback={
-                    <Center mih='100vh'>
-                        <Loader />
-                    </Center>
-                }
-            >
+            <Suspense fallback={<LoadingContent fullPage />}>
                 <RouterProvider router={router} />
             </Suspense>
         </MantineProvider>
