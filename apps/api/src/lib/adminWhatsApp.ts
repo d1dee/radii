@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../db';
-import { adminSetting, whatsappOutbox } from '../db/schema';
+import { adminSetting, whatsappMessageHistory, whatsappOutbox } from '../db/schema';
 import { env } from '../env';
 import { apiLogger } from '../logging';
 import { createWahaClient, WahaError, type WhatsAppAccepted, type WahaSessionConfig } from './waha';
 import { createWahaSettingsService } from './wahaSettings';
-import { createWhatsAppOutbox, emptyWhatsAppOutbox, invalidateWhatsAppConfiguration, migrateWhatsAppScheduling, restrictWhatsAppOutbox, whatsAppWaitingReasons, wahaSafetyKey, wahaConfigIdentity, type WhatsAppJob, type WhatsAppOutboxStore, type WhatsAppOutboxState } from './wahaOutbox';
+import { createWhatsAppOutbox, emptyWhatsAppOutbox, invalidateWhatsAppConfiguration, migrateWhatsAppScheduling, restrictWhatsAppOutbox, sanitizeWhatsAppJob, whatsAppWaitingReasons, wahaSafetyKey, wahaConfigIdentity, type WhatsAppJob, type WhatsAppJobView, type WhatsAppOutboxStore, type WhatsAppOutboxState } from './wahaOutbox';
 import { createPppoeExpiryReminderScheduler, isPppoeReminderCurrent } from './pppoeExpiryReminders';
 
 // Older Bun SQL writes could persist the document as a JSON string.
@@ -78,7 +78,9 @@ export const adminWhatsAppSettings = createWahaSettingsService(
                     const queues = await tx.select().from(whatsappOutbox).where(eq(whatsappOutbox.adminId, adminId)).for('update');
                     for (const queue of queues) {
                         queue.state = decodeWhatsAppOutbox(queue.state);
+                        const before = queue.state.jobs.map(sanitizeWhatsAppJob);
                         invalidateWhatsAppConfiguration(queue.state, null);
+                        await persistWhatsAppHistory(tx, adminId, before, queue.state.jobs);
                         await tx.update(whatsappOutbox).set({ state: sql`${JSON.stringify(queue.state)}::text::jsonb` }).where(eq(whatsappOutbox.sessionKey, queue.sessionKey));
                     }
                 }
@@ -97,8 +99,32 @@ export const adminWhatsAppSettings = createWahaSettingsService(
     env.wahaSettingsEncryptionKey,
 );
 
+type OutboxTransaction = Pick<typeof db, 'insert' | 'select' | 'update' | 'execute'>;
+
+// Only changed public job fields are upserted. Queue pacing/claims/secret hashes
+// never enter history, and clearing transient content cannot erase its archive.
+async function persistWhatsAppHistory(tx: OutboxTransaction, adminId: string, before: WhatsAppJobView[], jobs: WhatsAppJob[]) {
+    const previous = new Map(before.map((job) => [job.id, job]));
+    const changed = jobs.map(sanitizeWhatsAppJob).flatMap((job) => {
+        const old = previous.get(job.id);
+        const value = { ...job, ...(job.preview || !old?.preview ? {} : { preview: old.preview }) };
+        return JSON.stringify(old) === JSON.stringify(value) ? [] : [value];
+    });
+    if (!changed.length) return;
+    await tx.insert(whatsappMessageHistory).values(changed.map((job) => ({ ...job, adminId,
+        reminder: job.reminder ? sql`${JSON.stringify(job.reminder)}::text::jsonb` : null,
+    }))).onConflictDoUpdate({
+        target: [whatsappMessageHistory.adminId, whatsappMessageHistory.id],
+        set: {
+            status: sql`excluded.status`, startedAt: sql`excluded.started_at`, result: sql`excluded.result`,
+            preview: sql`coalesce(excluded.preview, ${whatsappMessageHistory.preview})`,
+            sentAt: sql`excluded.sent_at`, ack: sql`excluded.ack`, receiptCheckedAt: sql`excluded.receipt_checked_at`,
+        },
+    });
+}
+
 // For callers already in a transaction, including atomic reminder+queue writes.
-export function createTransactionalWhatsAppOutboxStore(tx: Pick<typeof db, 'insert' | 'select' | 'update' | 'execute'>): WhatsAppOutboxStore {
+export function createTransactionalWhatsAppOutboxStore(tx: OutboxTransaction): WhatsAppOutboxStore {
     return {
         async change(key, adminId, change) {
             // SET LOCAL is confined to the caller's transaction, never the pool.
@@ -109,7 +135,13 @@ export function createTransactionalWhatsAppOutboxStore(tx: Pick<typeof db, 'inse
             const [row] = await tx.select().from(whatsappOutbox).where(eq(whatsappOutbox.sessionKey, key)).for('update');
             if (!row || row.adminId !== adminId) throw new WahaError('WAHA_CONFLICT', 409, 'This WhatsApp session belongs to another admin.');
             row.state = decodeWhatsAppOutbox(row.state);
+            const originalJobs = row.state.jobs;
+            const before = row.state.jobs.map(sanitizeWhatsAppJob);
             const result = change(row.state);
+            // Enqueue can settle and then prune the same expired job. Retain its
+            // final object for history without putting it back into the queue.
+            const jobs = [...new Map([...originalJobs, ...row.state.jobs].map((job) => [job.id, job])).values()];
+            await persistWhatsAppHistory(tx, adminId, before, jobs);
             await tx.update(whatsappOutbox).set({ state: sql`${JSON.stringify(row.state)}::text::jsonb` }).where(eq(whatsappOutbox.sessionKey, key));
             return result;
         },
@@ -136,7 +168,7 @@ export async function enqueueAdminWhatsApp(adminId: string, input: unknown, life
     return outbox.enqueue(wahaSafetyKey(adminId, config), adminId, input, lifetimeMs, undefined, priority);
 }
 
-export async function getAdminWhatsAppOutbox(adminId: string) {
+export async function getAdminWhatsAppOutbox(adminId: string, page = 1, pageSize = 20) {
     // Safety and results remain attached to the persisted tenant/session identity.
     const rows = await db.select().from(whatsappOutbox).where(eq(whatsappOutbox.adminId, adminId));
     const views = await Promise.all(rows.map((r) => outbox.view(r.sessionKey, adminId)));
@@ -147,8 +179,24 @@ export async function getAdminWhatsAppOutbox(adminId: string) {
     const current = views[rows.findIndex((r) => r.sessionKey === currentKey)];
     waitingReason ??= current?.waitingReason;
     if (!(current ? [current] : views).some((view) => view.jobs.some((job) => job.status === 'queued'))) waitingReason = undefined;
+    const history = await db.transaction(async (tx) => {
+        await tx.execute(sql`set transaction isolation level repeatable read`);
+        const [totals] = await tx.select({
+            total: sql<number>`count(*)::integer`,
+            accepted: sql<number>`count(*) filter (where ${whatsappMessageHistory.status} = 'accepted')::integer`,
+            pending: sql<number>`count(*) filter (where ${whatsappMessageHistory.status} in ('queued', 'processing'))::integer`,
+            queued: sql<number>`count(*) filter (where ${whatsappMessageHistory.status} = 'queued')::integer`,
+        }).from(whatsappMessageHistory).where(eq(whatsappMessageHistory.adminId, adminId));
+        const currentPage = Math.min(page, Math.max(1, Math.ceil(totals!.total / pageSize)));
+        const jobs = await tx.select().from(whatsappMessageHistory).where(eq(whatsappMessageHistory.adminId, adminId))
+            .orderBy(desc(whatsappMessageHistory.createdAt), desc(whatsappMessageHistory.id)).limit(pageSize).offset((currentPage - 1) * pageSize);
+        return { jobs: jobs.map(({ adminId: _admin, ...job }) => Object.fromEntries(Object.entries(job).filter(([, value]) => value !== null))),
+            page: currentPage, total: totals!.total, counts: { accepted: totals!.accepted, pending: totals!.pending, queued: totals!.queued } };
+    });
     return { paused: current?.paused ?? false, nextAt: current?.nextAt ?? 0, ...(waitingReason ? { waitingReason } : {}),
-        jobs: views.flatMap((v) => v.jobs).sort((a, b) => b.createdAt - a.createdAt).slice(0, 100) };
+        ...history, pageSize,
+        batchJobs: views.flatMap((v) => v.jobs).sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
+            .slice(0, 500).map(({ preview: _preview, ...job }) => job) };
 }
 
 export async function resumeAdminWhatsAppOutbox(adminId: string) {

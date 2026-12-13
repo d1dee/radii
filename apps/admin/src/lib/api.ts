@@ -1723,10 +1723,15 @@ export type WhatsAppOutboxJob = {
     createdAt: number; expiresAt: number; startedAt?: number; result?: string;
     preview?: string; sentAt?: number; ack?: number; receiptCheckedAt?: number;
 };
-export type WhatsAppOutbox = { paused: boolean; nextAt: number; waitingReason?: string; jobs: WhatsAppOutboxJob[] };
+export type WhatsAppOutbox = {
+    paused: boolean; nextAt: number; waitingReason?: string;
+    jobs: WhatsAppOutboxJob[]; batchJobs: WhatsAppOutboxJob[];
+    page: number; pageSize: number; total: number;
+    counts: { accepted: number; pending: number; queued: number };
+};
 
-export function getWhatsAppOutbox(signal: AbortSignal) {
-    return request<WhatsAppOutbox>('/admin/whatsapp/outbox', undefined, { signal, cache: 'no-store' });
+export function getWhatsAppOutbox(signal: AbortSignal, page = 1, pageSize = 20) {
+    return request<WhatsAppOutbox>(`/admin/whatsapp/outbox?page=${page}&pageSize=${pageSize}`, undefined, { signal, cache: 'no-store' });
 }
 
 export function cancelWhatsAppOutbox(signal: AbortSignal) {

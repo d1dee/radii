@@ -38,7 +38,14 @@ app.post('/send-text', async (c) => {
     if (!parsed.success) return jsonError(c, 400, 'Provide 1-50 international recipients, 1-4096 text characters and a request ID.');
     return c.json({ success: true, data: await enqueueAdminWhatsApp(c.var.admin.id, parsed.data) }, 202);
 });
-app.get('/outbox', async (c) => c.json({ success: true, data: await getAdminWhatsAppOutbox(c.var.admin.id) }));
+app.get('/outbox', async (c) => {
+    const page = c.req.query('page') ?? '1';
+    const pageSize = c.req.query('pageSize') ?? '20';
+    if (![page, pageSize].every((value) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)))
+        || !Number.isSafeInteger((Number(page) - 1) * Math.min(Number(pageSize), 100)))
+        return jsonError(c, 400, 'page and pageSize must be positive integers.');
+    return c.json({ success: true, data: await getAdminWhatsAppOutbox(c.var.admin.id, Number(page), Math.min(Number(pageSize), 100)) });
+});
 app.delete('/outbox', async (c) => c.json({ success: true, data: await cancelAdminWhatsAppOutbox(c.var.admin.id) }));
 app.post('/outbox/resume', async (c) => c.json({ success: true, data: await resumeAdminWhatsAppOutbox(c.var.admin.id) }));
 

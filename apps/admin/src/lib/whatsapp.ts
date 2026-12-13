@@ -72,8 +72,15 @@ export function isWhatsAppOutbox(value: unknown): value is WhatsAppOutbox {
     const outbox = value as WhatsAppOutbox;
     return typeof outbox.paused === 'boolean' && Number.isFinite(outbox.nextAt)
         && (outbox.waitingReason === undefined || (typeof outbox.waitingReason === 'string' && outbox.waitingReason.length <= 1000))
-        && Array.isArray(outbox.jobs) && outbox.jobs.length <= 100
-        && outbox.jobs.every((j) => j && typeof j.id === 'string' && typeof j.batchId === 'string'
+        && Number.isSafeInteger(outbox.page) && outbox.page >= 1
+        && Number.isSafeInteger(outbox.pageSize) && outbox.pageSize >= 1 && outbox.pageSize <= 100
+        && Number.isSafeInteger(outbox.total) && outbox.total >= 0
+        && !!outbox.counts && Object.values(outbox.counts).every((count) => Number.isSafeInteger(count) && count >= 0 && count <= outbox.total)
+        && ['accepted', 'pending', 'queued'].every((key) => Object.hasOwn(outbox.counts, key))
+        && outbox.counts.queued <= outbox.counts.pending
+        && Array.isArray(outbox.jobs) && outbox.jobs.length <= outbox.pageSize
+        && Array.isArray(outbox.batchJobs) && outbox.batchJobs.length <= 500
+        && [...outbox.jobs, ...outbox.batchJobs].every((j) => j && typeof j.id === 'string' && typeof j.batchId === 'string'
             && typeof j.phone === 'string' && /^\d{8,15}$/.test(j.phone)
             && ['queued', 'processing', 'accepted', 'failed', 'uncertain', 'cancelled'].includes(j.status)
             && Number.isFinite(j.createdAt) && (j.result === undefined || typeof j.result === 'string')
