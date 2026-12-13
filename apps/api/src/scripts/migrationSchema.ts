@@ -55,11 +55,18 @@ export async function readMigrationSchema(db: SQL) {
         WHERE n.nspname = 'public' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conindid = i.indexrelid)
         ORDER BY c.relname, definition
     `;
-    const triggers = await db<{ table: string; definition: string }[]>`
-        SELECT c.relname AS "table", pg_catalog.pg_get_triggerdef(t.oid) AS definition
+    const triggers = await db<{ table: string; definition: string; enabled: string }[]>`
+        SELECT c.relname AS "table", CASE WHEN t.tgisinternal THEN
+            jsonb_build_object('constraint', k.conname, 'function', t.tgfoid::regprocedure::text,
+                'type', t.tgtype, 'deferrable', t.tgdeferrable, 'initiallyDeferred', t.tginitdeferred,
+                'referencedTable', t.tgconstrrelid::regclass::text, 'columns', t.tgattr::text,
+                'arguments', encode(t.tgargs, 'hex'))::text
+            ELSE pg_catalog.pg_get_triggerdef(t.oid) END AS definition,
+            t.tgenabled::text AS enabled
         FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND NOT t.tgisinternal ORDER BY c.relname, definition
+        LEFT JOIN pg_catalog.pg_constraint k ON k.oid = t.tgconstraint
+        WHERE n.nspname = 'public' ORDER BY c.relname, definition
     `;
     const sequences = await db<{ table: string; column: string; name: string; type: string; start: string; increment: string; minimum: string; maximum: string; cache: string; cycle: boolean }[]>`
         SELECT t.relname AS "table", a.attname AS "column", s.relname AS name, p.seqtypid::regtype::text AS type,
@@ -72,7 +79,34 @@ export async function readMigrationSchema(db: SQL) {
         JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.refobjsubid
         WHERE n.nspname = 'public' ORDER BY t.relname, a.attname, s.relname
     `;
-    return { tables, columns, constraints, indexes, triggers, sequences };
+    const functions = await db<{ table: string; name: string; definition: string }[]>`
+        SELECT '' AS "table", p.oid::regprocedure::text AS name,
+            pg_catalog.pg_get_functiondef(p.oid) AS definition
+        FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND p.prokind IN ('f', 'p')
+            AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend d
+                WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+        ORDER BY name
+    `;
+    const policies = await db<{ table: string; name: string; command: string; permissive: boolean; roles: string[]; using: string | null; check: string | null }[]>`
+        SELECT c.relname AS "table", p.polname AS name, p.polcmd::text AS command,
+            p.polpermissive AS permissive,
+            ARRAY(SELECT CASE WHEN role = 0 THEN 'public' ELSE pg_catalog.pg_get_userbyid(role) END
+                FROM unnest(p.polroles) role ORDER BY 1) AS roles,
+            pg_catalog.pg_get_expr(p.polqual, p.polrelid) AS using,
+            pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid) AS check
+        FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' ORDER BY c.relname, p.polname
+    `;
+    const enums = await db<{ table: string; name: string; labels: string[] }[]>`
+        SELECT '' AS "table", t.typname AS name,
+            array_agg(e.enumlabel ORDER BY e.enumsortorder) AS labels
+        FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
+        JOIN pg_catalog.pg_enum e ON e.enumtypid = t.oid
+        WHERE n.nspname = 'public' GROUP BY t.typname ORDER BY t.typname
+    `;
+    return { tables, columns, constraints, indexes, triggers, sequences, functions, policies, enums };
 }
 
 export function compareMigrationSchemas(
@@ -92,9 +126,12 @@ export function compareMigrationSchemas(
         'indexes',
         'triggers',
         'sequences',
+        'functions',
+        'policies',
+        'enums',
     ] as const) {
         const actualRows = actual[group].filter((row) =>
-            expectedTables.has(row.table),
+            row.table === '' || expectedTables.has(row.table),
         );
         const expectedRows = expected[group];
         for (const row of expectedRows) {

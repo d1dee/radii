@@ -12,10 +12,7 @@ import {
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export async function createMigrationBackup(
-    databaseUrl: string,
-    pending: string[],
-) {
+export function getMigrationBackupDir() {
     const backupDir =
         process.env.MIGRATION_BACKUP_DIR ||
         fileURLToPath(new URL('../../../../.backup/migrations/', import.meta.url));
@@ -24,8 +21,20 @@ export async function createMigrationBackup(
             'MIGRATION_BACKUP_DIR must be an absolute path on persistent storage. A verified backup is required before applying pending migrations; no migrations were applied.',
         );
     }
+    return backupDir;
+}
+
+export async function createMigrationBackup(
+    databaseUrl: string,
+    pending: string[],
+    purpose: 'migration' | 'rollback' = 'migration',
+) {
+    // Safety backups must not shift the numbered migration backup selectors.
+    const backupDir = purpose === 'rollback'
+        ? join(getMigrationBackupDir(), 'rollbacks')
+        : getMigrationBackupDir();
     const startedAt = new Date();
-    const backupName = `radii-before-migration-${startedAt.toISOString().replace(/[:.]/g, '-')}-${randomUUID()}.dump`;
+    const backupName = `radii-before-${purpose}-${startedAt.toISOString().replace(/[:.]/g, '-')}-${randomUUID()}.dump`;
     const backupPath = join(backupDir, backupName);
     const partialPath = `${backupPath}.partial`;
     // Keep the database password out of command-line arguments and backup logs.

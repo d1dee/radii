@@ -5,10 +5,52 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createMigrationBackup } from './migrationBackup';
+import { migrateWithExistingVerification } from './verifiedMigrate';
+import { cloneMigrateSwap } from './migrationSwap';
+
+if (process.argv.slice(2).includes('--help')) {
+    console.log(`Usage: bun run db:migrate [--clone-swap [--auto-terminate] | --verify-existing]
+
+Normal mode requires an exact recorded history prefix and applies pending migrations.
+--clone-swap automatically clones the current database and creates an empty
+verification database, migrates and verifies the clone, then atomically swaps names.
+The original database is retained under a recovery name. On pre-cutover failure its
+original name and connection availability are restored. Requires database ownership
+and CREATEDB permissions and a direct PostgreSQL connection. Stop database clients
+first, or add --auto-terminate to disconnect them automatically.
+Cluster identification also requires EXECUTE on pg_catalog.pg_control_system().
+Backup and recovery files use the existing Docker or local backup storage automatically.
+No manually created reference database is needed for --clone-swap. Interrupted
+swaps are recovered from a durable local manifest on the next --clone-swap run.
+--auto-terminate disconnects client sessions on the databases involved in clone-swap.
+Open transactions in those sessions are rolled back. The migration role must have
+permission to terminate those sessions. Prepared transactions are never resolved
+automatically. Without this flag, active sessions block the operation.
+
+Recovery mode verifies existing objects against the original migration chain using
+MIGRATION_VERIFY_DATABASE_URL, which must name a separate EMPTY database. Reference
+changes are rolled back. Stop all application, worker and RADIUS database writers.
+A verified backup is required before target changes. Existing definitions, required
+rows, constraints and financial consistency must pass before history is recorded.
+Conflicts roll back the target transaction; business records are never auto-repaired.`);
+    process.exit(0);
+}
+const verifyExisting = process.argv.slice(2).includes('--verify-existing');
+const cloneSwap = process.argv.slice(2).includes('--clone-swap');
+const autoTerminate = process.argv.slice(2).includes('--auto-terminate');
+if (process.argv.slice(2).some((argument) => !['--verify-existing', '--clone-swap', '--auto-terminate'].includes(argument)) || (verifyExisting && cloneSwap) || (autoTerminate && !cloneSwap))
+    throw new Error('Usage: db:migrate [--clone-swap [--auto-terminate] | --verify-existing]');
+const verificationUrl = process.env.MIGRATION_VERIFY_DATABASE_URL;
+if (verifyExisting && !verificationUrl)
+    throw new Error('--verify-existing requires MIGRATION_VERIFY_DATABASE_URL pointing to a separate empty database. Stop all database writers before running recovery.');
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
     throw new Error('DATABASE_URL is required to run database migrations');
+}
+if (cloneSwap) {
+    await cloneMigrateSwap(databaseUrl, { autoTerminate });
+    process.exit(0);
 }
 
 // One persistent connection keeps the advisory lock held during migration transactions.
@@ -78,7 +120,7 @@ try {
                 SELECT tablename FROM pg_catalog.pg_tables
                 WHERE schemaname = 'public' ORDER BY tablename
             `;
-                if (tables.length > 0) {
+                if (tables.length > 0 && !verifyExisting) {
                     problems.push(
                         `${hasLedger ? 'Empty' : 'Missing'} drizzle.__drizzle_migrations ledger, but public tables already exist: ${tables.map((table) => JSON.stringify(table.tablename)).join(', ')}. The initial CREATE TABLE migration cannot safely be replayed; verify the existing schema and recover its migration history or establish a verified baseline.`,
                     );
@@ -147,15 +189,19 @@ try {
         );
     }
     const pending = journal.entries.slice(appliedCount);
-    if (pending.length > 0) {
+    if (pending.length > 0 || verifyExisting) {
         await createMigrationBackup(
             databaseUrl,
-            pending.map((entry) => entry.tag),
+            pending.length ? pending.map((entry) => entry.tag) : ['verify-existing-schema-and-rows'],
         );
         console.log(
             '[database-migrations] Verified backup complete; applying pending migrations. The backup is retained even if migration fails.',
         );
-        await migrate(drizzle({ client }), { migrationsFolder });
+        if (verifyExisting) {
+            await migrateWithExistingVerification(client, databaseUrl, verificationUrl!, migrations, appliedCount);
+        } else {
+            await migrate(drizzle({ client }), { migrationsFolder });
+        }
     } else {
         console.log(
             '[database-migrations] No pending migrations; backup not needed',
