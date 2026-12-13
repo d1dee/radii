@@ -11,7 +11,7 @@ export const settingsCategories = [
         id: 'packages',
         label: 'Packages & PPPoE',
         icon: MdRouter,
-        description: 'Manage package validity, connection fees, PPPoE self-service, and expiry reminders.',
+        description: 'Manage package validity, connection fees, PPPoE self-service, and reminders before and after expiry.',
     },
     {
         id: 'payments',

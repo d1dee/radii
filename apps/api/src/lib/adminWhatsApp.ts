@@ -355,7 +355,7 @@ export function startPppoeExpiryReminderWorker() {
                 configIdentity: async () => wahaConfigIdentity(config),
             });
             return queue.enqueue(wahaSafetyKey(adminId, config), adminId, input,
-                reminder.expiresAt - Date.now(), reminder);
+                reminder.kind === 'expired' ? 86_400_000 : reminder.expiresAt - Date.now(), reminder);
         },
     });
     let stopped = false;

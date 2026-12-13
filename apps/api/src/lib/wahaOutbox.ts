@@ -18,7 +18,8 @@ export type WhatsAppJob = {
     requestHash: string;
     configIdentity: string;
     priority?: 'normal' | 'otp';
-    reminder?: { activationId: string; activatedAt: number; expiresAt: number };
+    // An absent kind preserves pre-expiry jobs persisted before this field existed.
+    reminder?: { kind?: 'expired'; activationId: string; activatedAt: number; expiresAt: number };
     preview?: string; previewExpiresAt?: number;
     messageId?: string; messageTimestamp?: number; sentAt?: number; ack?: number; receiptCheckedAt?: number; nextReceiptAt?: number;
 };
@@ -42,7 +43,7 @@ export function sanitizeWhatsAppJob(job: WhatsAppJob): WhatsAppJobView {
         ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
         ...(job.result !== undefined ? { result: job.result } : {}),
         ...(job.priority ? { priority: job.priority } : {}),
-        ...(job.reminder ? { reminder: { activationId: job.reminder.activationId, activatedAt: job.reminder.activatedAt, expiresAt: job.reminder.expiresAt } } : {}),
+        ...(job.reminder ? { reminder: { ...(job.reminder.kind !== undefined ? { kind: job.reminder.kind } : {}), activationId: job.reminder.activationId, activatedAt: job.reminder.activatedAt, expiresAt: job.reminder.expiresAt } } : {}),
         ...(!secret && (job.preview || job.text) ? { preview: job.preview || job.text } : {}),
         ...(job.sentAt !== undefined ? { sentAt: job.sentAt } : {}),
         ...(job.ack !== undefined ? { ack: job.ack } : {}),
@@ -153,7 +154,7 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
                 if (s.jobs.length + phones.length > 500)
                     throw new WahaError('WAHA_RATE_LIMITED', 429, 'Daily WhatsApp outbox limit reached. Rest and try tomorrow.');
                 for (const phone of phones) s.jobs.push({ id: randomUUID(), batchId: data.requestId, phone,
-                    text: data.text, requestHash, configIdentity, priority, status: 'queued', createdAt: now(), expiresAt: Math.min(now() + lifetimeMs, reminder?.expiresAt ?? Infinity),
+                    text: data.text, requestHash, configIdentity, priority, status: 'queued', createdAt: now(), expiresAt: Math.min(now() + lifetimeMs, reminder?.kind === 'expired' ? Infinity : reminder?.expiresAt ?? Infinity),
                     ...(reminder ? { reminder } : {}),
                     ...(priority !== 'otp' && lifetimeMs >= 86_400_000 ? { preview: data.text, previewExpiresAt: now() + 86_400_000 } : {}) });
                 return { ok: true, queued: true, batchId: data.requestId };

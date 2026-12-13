@@ -12,3 +12,12 @@ export const pppoeExpiryReminders = pgTable('pppoe_expiry_reminder', {
     batchId: uuid('batch_id').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.activationId, t.activatedAt, t.expiresAt] })]);
+
+export const pppoeExpiredReminders = pgTable('pppoe_expired_reminder', {
+    activationId: uuid('activation_id').notNull().references(() => activatedPackages.id, { onDelete: 'cascade' }),
+    activatedAt: timestamp('activated_at', { withTimezone: true, mode: 'date' }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
+    adminId: text('admin_id').notNull().references(() => adminUser.id, { onDelete: 'cascade' }),
+    batchId: uuid('batch_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.activationId, t.activatedAt, t.expiresAt] })]);
