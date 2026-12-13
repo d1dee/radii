@@ -27,6 +27,7 @@
         "serve:ppoe": "bun run --filter pppoe serve",
         "db:generate": "bun run --filter api db:generate",
         "db:migrate": "bun run --filter api db:migrate",
+        "db:rollback": "bun run --filter api db:rollback",
         "wg:reconcile": "bun run --filter api wg:reconcile"
     },
     "keywords": [
