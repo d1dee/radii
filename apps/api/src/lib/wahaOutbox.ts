@@ -18,7 +18,8 @@ export type WhatsAppJob = {
     requestHash: string;
     configIdentity: string;
     priority?: 'normal' | 'otp';
-    reminder?: { activationId: string; activatedAt: number; expiresAt: number };
+    // An absent kind preserves pre-expiry jobs persisted before this field existed.
+    reminder?: { kind?: 'expired'; activationId: string; activatedAt: number; expiresAt: number };
     preview?: string; previewExpiresAt?: number;
     messageId?: string; messageTimestamp?: number; sentAt?: number; ack?: number; receiptCheckedAt?: number; nextReceiptAt?: number;
 };
@@ -31,6 +32,24 @@ export type WhatsAppOutboxState = {
     receiptsNextAt?: number;
     schedulingVersion?: 1;
 };
+export type WhatsAppJobView = Omit<WhatsAppJob, 'text' | 'requestHash' | 'configIdentity' | 'messageId' | 'messageTimestamp' | 'nextReceiptAt' | 'previewExpiresAt'>;
+
+export function sanitizeWhatsAppJob(job: WhatsAppJob): WhatsAppJobView {
+    // Pre-priority short-lived jobs may contain reset codes. Never archive them.
+    const secret = job.priority === 'otp' || (!job.priority && !job.reminder && job.expiresAt - job.createdAt < 86_400_000);
+    return {
+        id: job.id, batchId: job.batchId, phone: job.phone, status: job.status,
+        createdAt: job.createdAt, expiresAt: job.expiresAt,
+        ...(job.startedAt !== undefined ? { startedAt: job.startedAt } : {}),
+        ...(job.result !== undefined ? { result: job.result } : {}),
+        ...(job.priority ? { priority: job.priority } : {}),
+        ...(job.reminder ? { reminder: { ...(job.reminder.kind !== undefined ? { kind: job.reminder.kind } : {}), activationId: job.reminder.activationId, activatedAt: job.reminder.activatedAt, expiresAt: job.reminder.expiresAt } } : {}),
+        ...(!secret && (job.preview || job.text) ? { preview: job.preview || job.text } : {}),
+        ...(job.sentAt !== undefined ? { sentAt: job.sentAt } : {}),
+        ...(job.ack !== undefined ? { ack: job.ack } : {}),
+        ...(job.receiptCheckedAt !== undefined ? { receiptCheckedAt: job.receiptCheckedAt } : {}),
+    };
+}
 export const whatsAppWaitingReasons = {
     restricted: 'Sending is paused after a WhatsApp restriction. Wait for it to lift, then resume the queue. Do not restart, log out or re-pair.',
     unavailable: 'Waiting for the WhatsApp service. Check the connection and API credentials.',
@@ -135,7 +154,7 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
                 if (s.jobs.length + phones.length > 500)
                     throw new WahaError('WAHA_RATE_LIMITED', 429, 'Daily WhatsApp outbox limit reached. Rest and try tomorrow.');
                 for (const phone of phones) s.jobs.push({ id: randomUUID(), batchId: data.requestId, phone,
-                    text: data.text, requestHash, configIdentity, priority, status: 'queued', createdAt: now(), expiresAt: Math.min(now() + lifetimeMs, reminder?.expiresAt ?? Infinity),
+                    text: data.text, requestHash, configIdentity, priority, status: 'queued', createdAt: now(), expiresAt: Math.min(now() + lifetimeMs, reminder?.kind === 'expired' ? Infinity : reminder?.expiresAt ?? Infinity),
                     ...(reminder ? { reminder } : {}),
                     ...(priority !== 'otp' && lifetimeMs >= 86_400_000 ? { preview: data.text, previewExpiresAt: now() + 86_400_000 } : {}) });
                 return { ok: true, queued: true, batchId: data.requestId };
@@ -148,8 +167,7 @@ export function createWhatsAppOutbox(store: WhatsAppOutboxStore, options: {
                     : s.paused ? whatsAppWaitingReasons.restricted
                     : Object.values(whatsAppWaitingReasons).includes(s.waitingReason as typeof whatsAppWaitingReasons[keyof typeof whatsAppWaitingReasons]) ? s.waitingReason : undefined;
                 return { paused: s.paused, nextAt: s.nextAt, ...(waitingReason ? { waitingReason } : {}),
-                    jobs: s.jobs.map(({ text: _text, requestHash: _hash, configIdentity: _config,
-                        messageId: _id, messageTimestamp: _timestamp, nextReceiptAt: _next, previewExpiresAt: _expiry, ...job }) => job).slice(-100) };
+                    jobs: s.jobs.map(sanitizeWhatsAppJob) };
             });
         },
         async resume(key: string, adminId: string, verify: () => Promise<{ configured: boolean; status: string }>, expectedIdentity?: string) {

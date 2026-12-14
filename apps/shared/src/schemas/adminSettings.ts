@@ -197,6 +197,9 @@ export type PppoeExpiryReminderValues = Record<
 export const defaultPppoeExpiryReminderTemplate =
     'Hello {{customer_name}}, your {{package_name}} subscription for {{username}} expires on {{expiry_date}} at {{expiry_time}}. Please renew for {{amount}} to stay connected. For assistance, contact {{tel_support}}.';
 
+export const defaultPppoeExpiredReminderTemplate =
+    'Hello {{customer_name}}, your {{package_name}} subscription for {{username}} expired on {{expiry_date}} at {{expiry_time}}. Please renew for {{amount}} to reconnect. For assistance, contact {{tel_support}}.';
+
 export const pppoeExpiryReminderTemplateSchema = z
     .string()
     .trim()
@@ -252,7 +255,19 @@ export const pppoeExpiryReminderScheduleSchema = z.object({
         .default(24),
 });
 
+export const pppoeExpiredReminderScheduleSchema = z.object({
+    enabled: z.boolean().default(false),
+    // Legacy percentage schedules retain their saved hours, not the old percentage.
+    timingMode: z.enum(['hours', 'days', 'percentage']).default('days')
+        .transform((mode) => mode === 'percentage' ? 'hours' as const : mode),
+    delayHours: z.number().int('Enter a whole number of hours.')
+        .min(1, 'Enter at least 1 hour before the final reminder.')
+        .max(720, 'Enter no more than 720 hours (30 days) before the final reminder.').default(24),
+});
+
 export const adminMessagingSettingsSchema = z.object({
+    pppoeExpiredReminderSchedule: pppoeExpiredReminderScheduleSchema.prefault({}),
+    pppoeExpiredReminderTemplate: pppoeExpiryReminderTemplateSchema.default(defaultPppoeExpiredReminderTemplate),
     pppoeExpiryReminderSchedule: pppoeExpiryReminderScheduleSchema.prefault({}),
     pppoeExpiryReminderTemplate: pppoeExpiryReminderTemplateSchema.default(
         defaultPppoeExpiryReminderTemplate,

@@ -12,9 +12,11 @@ import {
     List,
     Menu,
     Modal,
+    Pagination,
     Progress,
     ScrollArea,
     SegmentedControl,
+    Select,
     Stack,
     Text,
     Textarea,
@@ -78,6 +80,8 @@ function MessagingPageContent() {
     const [confirmSend, setConfirmSend] = useState(false);
     const [outbox, setOutbox] = useState<WhatsAppOutbox | null>(null);
     const [outboxError, setOutboxError] = useState('');
+    const [outboxPage, setOutboxPage] = useState(1);
+    const [outboxPageSize, setOutboxPageSize] = useState(20);
     const pendingRequest = useRef({ fingerprint: '', id: '' });
     const watchedBatches = useRef(new Set<string>());
     const operation = useRef<AbortController | null>(null);
@@ -118,14 +122,15 @@ function MessagingPageContent() {
             let delay = 15_000;
             // A hidden tab never needs a fresh pairing secret or background reads.
             if (!document.hidden) {
-                const queueRead = getWhatsAppOutbox(controller.signal).then(
+                const queueRead = getWhatsAppOutbox(controller.signal, outboxPage, outboxPageSize).then(
                     (queue) => {
                         if (controller.signal.aborted) return;
                         if (queue.success && isWhatsAppOutbox(queue.data)) {
                             setOutbox(queue.data);
+                            setOutboxPage(queue.data.page);
                             setOutboxError('');
                             for (const batchId of watchedBatches.current) {
-                                const jobs = queue.data.jobs.filter(
+                                const jobs = queue.data.batchJobs.filter(
                                     (j) => j.batchId === batchId,
                                 );
                                 if (
@@ -151,11 +156,7 @@ function MessagingPageContent() {
                                     watchedBatches.current.delete(batchId);
                                 }
                             }
-                            if (
-                                queue.data.jobs.some((j) =>
-                                    ['queued', 'processing'].includes(j.status),
-                                )
-                            )
+                            if (queue.data.counts.pending > 0)
                                 delay = 5000;
                         } else {
                             setOutboxError(
@@ -262,7 +263,7 @@ function MessagingPageContent() {
             window.clearTimeout(timer);
             document.removeEventListener('visibilitychange', refresh);
         };
-    }, [busy, revision]);
+    }, [busy, revision, outboxPage, outboxPageSize]);
 
     async function perform(
         action: WhatsAppAction | 'send' | 'cancel' | 'resume',
@@ -366,10 +367,12 @@ function MessagingPageContent() {
                     action === 'cancel' ||
                     action === 'resume')
             ) {
-                const queue = await getWhatsAppOutbox(controller.signal);
+                const page = action === 'send' ? 1 : outboxPage;
+                const queue = await getWhatsAppOutbox(controller.signal, page, outboxPageSize);
                 if (controller.signal.aborted) return;
                 if (queue.success && isWhatsAppOutbox(queue.data)) {
                     setOutbox(queue.data);
+                    setOutboxPage(queue.data.page);
                     setOutboxError('');
                 } else {
                     setOutboxError(
@@ -836,9 +839,7 @@ function MessagingPageContent() {
                                 disabled={
                                     !!busy ||
                                     cooldown ||
-                                    !outbox?.jobs.some(
-                                        (j) => j.status === 'queued',
-                                    )
+                                    !outbox?.counts.queued
                                 }
                                 onClick={() => void perform('cancel')}
                             >
@@ -886,19 +887,9 @@ function MessagingPageContent() {
                         {outbox && outbox.jobs.length > 0 ? (
                             <>
                                 <Text size='sm' role='status'>
-                                    {
-                                        outbox.jobs.filter(
-                                            (j) => j.status === 'accepted',
-                                        ).length
-                                    }{' '}
+                                    {outbox.counts.accepted}{' '}
                                     accepted by service;{' '}
-                                    {
-                                        outbox.jobs.filter((j) =>
-                                            ['queued', 'processing'].includes(
-                                                j.status,
-                                            ),
-                                        ).length
-                                    }{' '}
+                                    {outbox.counts.pending}{' '}
                                     pending. Accepted does not mean delivered.
                                 </Text>
                                 {!outbox.paused && outbox.waitingReason && (
@@ -912,9 +903,7 @@ function MessagingPageContent() {
                                 )}
                                 {!outbox.paused &&
                                     !outbox.waitingReason &&
-                                    outbox.jobs.some(
-                                        (j) => j.status === 'queued',
-                                    ) &&
+                                    outbox.counts.queued > 0 &&
                                     outbox.nextAt > Date.now() && (
                                         <Text size='xs' c='dimmed'>
                                             Safety pacing active. Next
@@ -933,15 +922,8 @@ function MessagingPageContent() {
                                 <Progress
                                     aria-label='Completed recipient attempts'
                                     value={
-                                        (100 *
-                                            outbox.jobs.filter(
-                                                (j) =>
-                                                    ![
-                                                        'queued',
-                                                        'processing',
-                                                    ].includes(j.status),
-                                            ).length) /
-                                        outbox.jobs.length
+                                        (100 * (outbox.total - outbox.counts.pending)) /
+                                        outbox.total
                                     }
                                 />
                                 <Text size='xs' c='dimmed'>
@@ -979,7 +961,7 @@ function MessagingPageContent() {
                                                             }}
                                                         >
                                                             {job.preview ??
-                                                                'Message preview unavailable or expired.'}
+                                                                'Message content unavailable or redacted.'}
                                                         </Text>
                                                         <Group
                                                             justify='space-between'
@@ -1067,12 +1049,51 @@ function MessagingPageContent() {
                                         })}
                                     </Stack>
                                 </ScrollArea.Autosize>
+                                <Group justify='space-between' gap='sm'>
+                                    <Text size='sm' c='dimmed' role='status'>
+                                        {(outbox.page - 1) * outbox.pageSize + 1}
+                                        {' - '}
+                                        {Math.min(outbox.page * outbox.pageSize, outbox.total)}
+                                        {' of '}{outbox.total} messages
+                                    </Text>
+                                    <Group gap='sm'>
+                                        <Select
+                                            aria-label='Outbox rows per page'
+                                            value={String(outboxPageSize)}
+                                            data={['20', '50', '100']}
+                                            allowDeselect={false}
+                                            w={80}
+                                            size='xs'
+                                            disabled={!!busy}
+                                            onChange={(value) => {
+                                                if (!value) return;
+                                                setOutboxPageSize(Number(value));
+                                                setOutboxPage(1);
+                                            }}
+                                        />
+                                        <Pagination
+                                            aria-label='Outbox pagination'
+                                            value={outboxPage}
+                                            total={Math.max(1, Math.ceil(outbox.total / outboxPageSize))}
+                                            onChange={setOutboxPage}
+                                            disabled={!!busy}
+                                            siblings={0}
+                                            size='sm'
+                                            getControlProps={(control) => ({
+                                                'aria-label': `${control[0].toUpperCase()}${control.slice(1)} outbox page`,
+                                            })}
+                                            getItemProps={(page) => ({
+                                                'aria-label': `Outbox page ${page}`,
+                                            })}
+                                        />
+                                    </Group>
+                                </Group>
                             </>
                         ) : !outboxError && outbox ? (
                             <AccountingEmptyState
                                 icon={<MdMessage size={28} aria-hidden />}
-                                title='No recent messages queued'
-                                description='Results remain available after leaving this page.'
+                                title='No messages yet'
+                                description='Messages and their results are saved here after queueing.'
                             />
                         ) : (
                             <Text size='sm' c='dimmed'>
