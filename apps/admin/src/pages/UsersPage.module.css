@@ -1,0 +1,81 @@
+.content {
+    background: var(--admin-surface);
+    overscroll-behavior: contain;
+}
+
+.header {
+    padding: var(--mantine-spacing-lg);
+    border-bottom: 1px solid var(--admin-rule);
+    background: var(--admin-surface);
+}
+
+.body {
+    padding: var(--mantine-spacing-lg);
+}
+
+.body :is(input, button) {
+    scroll-margin-block: 100px 20px;
+}
+
+.section {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.legend {
+    padding: 0;
+    margin-bottom: var(--mantine-spacing-md);
+    font-family: var(--mantine-font-family-headings);
+    font-size: var(--mantine-font-size-md);
+    font-weight: 600;
+}
+
+.service {
+    border-top: 1px solid var(--admin-rule);
+    padding-top: var(--mantine-spacing-lg);
+}
+
+.summary {
+    padding: var(--mantine-spacing-md);
+    background: var(--admin-canvas);
+    border-radius: var(--mantine-radius-md);
+    overflow-wrap: anywhere;
+}
+
+.claim {
+    border-inline-start: 3px solid var(--mantine-primary-color-filled);
+    padding-inline-start: var(--mantine-spacing-md);
+}
+
+.credentials input {
+    min-height: 44px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--mantine-spacing-sm);
+    padding-top: var(--mantine-spacing-md);
+    border-top: 1px solid var(--admin-rule);
+}
+
+@media (max-width: 36em) {
+    .header,
+    .body {
+        padding: var(--mantine-spacing-md);
+    }
+
+    .actions {
+        flex-direction: column-reverse;
+    }
+
+    .actions > button {
+        width: 100%;
+        min-height: 44px;
+    }
+}

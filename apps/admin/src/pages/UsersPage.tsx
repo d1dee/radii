@@ -1,5 +1,6 @@
 import {
     ActionIcon,
+    Alert,
     Badge,
     Button,
     Card,
@@ -7,6 +8,7 @@ import {
     Checkbox,
     CopyButton,
     Flex,
+    FocusTrap,
     Group,
     Modal,
     SegmentedControl,
@@ -19,6 +21,7 @@ import {
     TextInput,
     Title,
     UnstyledButton,
+    VisuallyHidden,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
@@ -85,6 +88,7 @@ import { tableRowNumber, useTablePageSize } from '@/lib/pagination';
 import { useAdminSettings } from '@/lib/settings';
 import { useRememberedState } from '@/lib/tableState';
 import { TableRowActions } from '../components/TableRowActions';
+import classes from './UsersPage.module.css';
 
 type TypeFilter = 'all' | PackageType;
 
@@ -121,17 +125,36 @@ function CredentialField({
             description={description}
             value={value}
             readOnly
+            spellCheck={false}
+            autoComplete='off'
+            className={classes.credentials}
+            rightSectionWidth={48}
+            rightSectionPointerEvents='all'
             rightSection={
                 <CopyButton value={value} timeout={1500}>
                     {({ copied, copy }) => (
-                        <ActionIcon
-                            variant='subtle'
-                            color={copied ? 'green' : 'gray'}
-                            onClick={copy}
-                            aria-label={`Copy ${label.toLowerCase()}`}
-                        >
-                            {copied ? <MdCheck /> : <MdContentCopy />}
-                        </ActionIcon>
+                        <>
+                            <ActionIcon
+                                variant='subtle'
+                                color={copied ? 'green' : 'gray'}
+                                size={44}
+                                onClick={copy}
+                                aria-label={
+                                    copied
+                                        ? `${label} copied`
+                                        : `Copy ${label.toLowerCase()}`
+                                }
+                            >
+                                {copied ? (
+                                    <MdCheck aria-hidden />
+                                ) : (
+                                    <MdContentCopy aria-hidden />
+                                )}
+                            </ActionIcon>
+                            <VisuallyHidden role='status'>
+                                {copied ? `${label} copied` : ''}
+                            </VisuallyHidden>
+                        </>
                     )}
                 </CopyButton>
             }
@@ -189,6 +212,12 @@ export default function UsersPage() {
     const [provisionLabel, setProvisionLabel] = useState('');
     const [provisioning, setProvisioning] = useState(false);
     const [provisionError, setProvisionError] = useState<string | null>(null);
+    const provisionErrorRef = useRef<HTMLDivElement>(null);
+    const reviewingSignup = signupRequests.some(
+        (request) =>
+            request.phoneNumber === provisionPhone &&
+            request.nasDeviceId === provisionNas,
+    );
     const [provisioned, setProvisioned] =
         useState<ProvisionedPppoeAccount | null>(null);
     const [migrateNas, setMigrateNas] = useState<string | null>(null);
@@ -222,6 +251,10 @@ export default function UsersPage() {
     const [bandwidthError, setBandwidthError] = useState<string | null>(null);
     const [bandwidthLoading, setBandwidthLoading] = useState(false);
     const [bandwidthRevision, setBandwidthRevision] = useState(0);
+
+    useEffect(() => {
+        if (provisionError) provisionErrorRef.current?.focus();
+    }, [provisionError]);
 
     useEffect(() => {
         if (!bandwidthUser) return;
@@ -371,7 +404,7 @@ export default function UsersPage() {
             title: 'Credentials regenerated',
             message: result.data.linked
                 ? 'Customer linked. No claim code needed.'
-                : 'Share the new claim code with the customer.',
+                : 'Share the new credentials and claim code with the customer.',
         });
         void load(page, true);
     }
@@ -398,6 +431,7 @@ export default function UsersPage() {
             title: 'Account migrated',
             message: 'The account now belongs to the selected network.',
         });
+        setRegenerated(null);
         const refreshed = await getPppoeAccount(accountDetails.id);
         if (refreshed.success && refreshed.data) {
             setAccountDetails(refreshed.data);
@@ -494,6 +528,17 @@ export default function UsersPage() {
         setProvisionError(null);
         setProvisioned(null);
         setProvisionOpened(true);
+        notifications.hide('pppoe-provision-guidance');
+        notifications.show({
+            id: 'pppoe-provision-guidance',
+            color: 'blue',
+            title: request
+                ? 'Approval links this customer'
+                : 'Set up a customer connection',
+            message: request
+                ? 'Approve this signup and link the customer. No claim code needed. PINs stay private.'
+                : 'Provisioning approves matching signups. Otherwise, share a claim code. Existing links stay unchanged.',
+        });
     }
 
     useEffect(() => {
@@ -614,12 +659,13 @@ export default function UsersPage() {
         setProvisioned(result.data);
         void refreshSignups();
         window.dispatchEvent(new Event('pppoe-signups-changed'));
+        notifications.hide('pppoe-provision-guidance');
         notifications.show({
             color: 'green',
             title: 'PPPoE credentials provisioned',
             message: result.data.linked
-                ? 'Linked to the existing customer account.'
-                : 'Share the credentials and claim code with the customer.',
+                ? `Linked to ${result.data.phoneNumber}. No claim code needed.`
+                : `Share credentials and claim code with ${result.data.phoneNumber}. Sign in, then claim under Service account.`,
         });
         void load(page, true);
     }
@@ -1092,144 +1138,217 @@ export default function UsersPage() {
 
             <Modal
                 opened={provisionOpened}
-                onClose={() => setProvisionOpened(false)}
-                title='Provision PPPoE credentials'
+                onClose={() => {
+                    if (!provisioning) setProvisionOpened(false);
+                }}
+                title={
+                    provisioned
+                        ? 'PPPoE credentials ready'
+                        : reviewingSignup
+                          ? 'Review PPPoE signup'
+                          : 'Provision PPPoE account'
+                }
+                classNames={{
+                    content: classes.content,
+                    header: classes.header,
+                    body: classes.body,
+                }}
+                closeButtonProps={{
+                    'aria-label': 'Close provisioning',
+                    size: 44,
+                    disabled: provisioning,
+                }}
+                closeOnClickOutside={false}
+                closeOnEscape={!provisioning}
+                transitionProps={{ duration: 0 }}
+                size={640}
                 centered
             >
                 {provisioned ? (
-                    <Stack gap='md'>
-                        <Text size='sm' c='dimmed'>
-                            {provisioned.linked
-                                ? `Linked to ${provisioned.phoneNumber}. No claim code needed.`
-                                : `Share with ${provisioned.phoneNumber}. Sign in, then claim under Service account.`}
-                        </Text>
-                        <Text size='sm'>
-                            <Text span c='dimmed'>
-                                Network:{' '}
-                            </Text>
-                            {provisioned.nasName ?? '—'}
-                        </Text>
-                        <CredentialField
-                            label='PPPoE username'
-                            value={provisioned.username}
-                            description='Router sign-in username.'
-                        />
-                        {provisioned.label ? (
-                            <Text size='sm'>
-                                Account tag: {provisioned.label}
-                            </Text>
-                        ) : null}
-                        <CredentialField
-                            label='PPPoE password'
-                            value={provisioned.password}
-                            description='Router sign-in password.'
-                        />
-                        {provisioned.claimCode ? (
+                    <Stack gap='lg'>
+                        <FocusTrap.InitialFocus />
+                        <SimpleGrid
+                            cols={{ base: 1, xs: 2 }}
+                            className={classes.summary}
+                        >
+                            <Stack gap={2}>
+                                <Text size='xs' c='dimmed'>
+                                    Service network
+                                </Text>
+                                <Text size='sm' fw={600}>
+                                    {provisioned.nasName ?? 'Unassigned'}
+                                </Text>
+                            </Stack>
+                            <Stack gap={2}>
+                                <Text size='xs' c='dimmed'>
+                                    Account tag
+                                </Text>
+                                <Text size='sm' fw={600}>
+                                    {provisioned.label || 'Not set'}
+                                </Text>
+                            </Stack>
+                        </SimpleGrid>
+                        <Stack gap='md'>
+                            <Text fw={600}>Router credentials</Text>
                             <CredentialField
-                                label='One-time claim code'
-                                value={provisioned.claimCode}
-                                description='Sign in, then enter once under Service account.'
+                                label='PPPoE username'
+                                value={provisioned.username}
+                                description='Router sign-in username.'
                             />
+                            <CredentialField
+                                label='PPPoE password'
+                                value={provisioned.password}
+                                description='Router sign-in password.'
+                            />
+                        </Stack>
+                        {provisioned.claimCode ? (
+                            <Stack gap='xs' className={classes.claim}>
+                                <CredentialField
+                                    label='One-time claim code'
+                                    value={provisioned.claimCode}
+                                    description='Customer: sign in, then enter under Service account.'
+                                />
+                            </Stack>
                         ) : null}
-                        <Group justify='flex-end' mt='sm'>
-                            <Button variant='default' onClick={() => openProvision()}>
+                        <div className={classes.actions}>
+                            <Button
+                                variant='default'
+                                onClick={() => openProvision()}
+                            >
                                 Provision another
                             </Button>
                             <Button onClick={() => setProvisionOpened(false)}>
                                 Done
                             </Button>
-                        </Group>
+                        </div>
                     </Stack>
                 ) : (
-                    <form onSubmit={submitProvision}>
-                        <Stack gap='md'>
-                            <Text size='sm' c='dimmed'>
-                                Approves matching pending signups. Other new accounts
-                                need a claim code. Existing links stay unchanged.
-                            </Text>
-                            <TextInput
-                                label='Name'
-                                description='Private CRM name.'
-                                placeholder='e.g. Jane Mwangi'
-                                value={provisionName}
-                                onChange={(event) =>
-                                    setProvisionName(event.currentTarget.value)
-                                }
-                                maxLength={80}
-                                required
-                            />
-                            <PhoneNumberInput
-                                label='Customer phone number'
-                                description='Used to register and claim the account.'
-                                value={provisionPhone}
-                                onChange={(value) =>
-                                    setProvisionPhone(value ?? '')
-                                }
-                                required
-                            />
-                            <TextInput
-                                label='Location'
-                                description='Private address or location.'
-                                placeholder='e.g. Riverside Apartments, House 4B'
-                                value={provisionLocation}
-                                onChange={(event) =>
-                                    setProvisionLocation(
-                                        event.currentTarget.value,
-                                    )
-                                }
-                                maxLength={120}
-                                required
-                            />
-                            <Select
-                                label='NAS device (PPPoE instance)'
-                                description='Service network.'
-                                placeholder='Select a NAS device'
-                                data={nasOptions}
-                                value={provisionNas}
-                                onChange={setProvisionNas}
-                                searchable
-                                filter={fuseOptionsFilter}
-                                clearable={false}
-                                nothingFoundMessage='No NAS devices — create one first'
-                                required
-                            />
-                            <TextInput
-                                label='PPPoE account tag'
-                                description='Account name shown to the customer.'
-                                placeholder='e.g. Shop 1, Home router'
-                                value={provisionLabel}
-                                onChange={(event) =>
-                                    setProvisionLabel(event.currentTarget.value)
-                                }
-                                maxLength={80}
-                                required
-                            />
+                    <form onSubmit={submitProvision} aria-busy={provisioning}>
+                        <FocusTrap.InitialFocus />
+                        <Stack gap='lg'>
+                            <fieldset
+                                className={classes.section}
+                                disabled={provisioning}
+                            >
+                                <legend className={classes.legend}>
+                                    Customer details
+                                </legend>
+                                <SimpleGrid
+                                    cols={{ base: 1, xs: 2 }}
+                                    spacing='md'
+                                >
+                                    <TextInput
+                                        label='Customer name'
+                                        description='Private CRM name.'
+                                        placeholder='e.g. Jane Mwangi'
+                                        name='customerName'
+                                        autoComplete='name'
+                                        value={provisionName}
+                                        onChange={(event) =>
+                                            setProvisionName(
+                                                event.currentTarget.value,
+                                            )
+                                        }
+                                        maxLength={80}
+                                        required
+                                    />
+                                    <PhoneNumberInput
+                                        label='Customer phone number'
+                                        description='Used to register and claim the account.'
+                                        name='phoneNumber'
+                                        autoComplete='tel'
+                                        value={provisionPhone}
+                                        onChange={(value) =>
+                                            setProvisionPhone(value ?? '')
+                                        }
+                                        required
+                                    />
+                                </SimpleGrid>
+                                <TextInput
+                                    mt='md'
+                                    label='Customer location'
+                                    description='Private address or location.'
+                                    placeholder='e.g. Riverside Apartments, House 4B'
+                                    name='customerLocation'
+                                    autoComplete='off'
+                                    value={provisionLocation}
+                                    onChange={(event) =>
+                                        setProvisionLocation(
+                                            event.currentTarget.value,
+                                        )
+                                    }
+                                    maxLength={120}
+                                    required
+                                />
+                            </fieldset>
+                            <div className={classes.service}>
+                                <fieldset
+                                    className={classes.section}
+                                    disabled={provisioning}
+                                >
+                                    <legend className={classes.legend}>
+                                        Service setup
+                                    </legend>
+                                    <Stack gap='md'>
+                                        <Select
+                                            label='Service network'
+                                            description='NAS device for this PPPoE connection.'
+                                            placeholder='Select a NAS device'
+                                            name='nasDeviceId'
+                                            data={nasOptions}
+                                            value={provisionNas}
+                                            onChange={setProvisionNas}
+                                            searchable
+                                            filter={fuseOptionsFilter}
+                                            clearable={false}
+                                            allowDeselect={false}
+                                            disabled={provisioning}
+                                            nothingFoundMessage='No NAS devices available. Add one in NAS devices first.'
+                                            required
+                                        />
+                                        <TextInput
+                                            label='PPPoE account tag'
+                                            description='Account name shown to the customer.'
+                                            placeholder='e.g. Shop 1, Home router'
+                                            name='accountTag'
+                                            autoComplete='off'
+                                            value={provisionLabel}
+                                            onChange={(event) =>
+                                                setProvisionLabel(
+                                                    event.currentTarget.value,
+                                                )
+                                            }
+                                            maxLength={80}
+                                            required
+                                        />
+                                    </Stack>
+                                </fieldset>
+                            </div>
                             {provisionError ? (
-                                <Text size='sm' c='red'>
-                                    {provisionError}
-                                </Text>
+                                <div ref={provisionErrorRef} tabIndex={-1}>
+                                    <Alert
+                                        color='red'
+                                        title='Could not provision account'
+                                        role='alert'
+                                    >
+                                        {provisionError}
+                                    </Alert>
+                                </div>
                             ) : null}
-                            <Group justify='flex-end' mt='sm'>
+                            <div className={classes.actions}>
                                 <Button
                                     variant='default'
+                                    disabled={provisioning}
                                     onClick={() => setProvisionOpened(false)}
                                 >
                                     Cancel
                                 </Button>
-                                <Button
-                                    type='submit'
-                                    loading={provisioning}
-                                    disabled={
-                                        !provisionName.trim() ||
-                                        !provisionPhone.trim() ||
-                                        !provisionLocation.trim() ||
-                                        !provisionLabel.trim() ||
-                                        !provisionNas
-                                    }
-                                >
-                                    Provision credentials
+                                <Button type='submit' loading={provisioning}>
+                                    {reviewingSignup
+                                        ? 'Approve and provision'
+                                        : 'Provision account'}
                                 </Button>
-                            </Group>
+                            </div>
                         </Stack>
                     </form>
                 )}
@@ -1237,108 +1356,116 @@ export default function UsersPage() {
 
             <Modal
                 opened={detailsAccountId !== null}
-                onClose={() => setDetailsAccountId(null)}
-                title={
-                    <Stack component='span' gap={4}>
-                        <Text span fw={500}>
-                            Provisioned PPPoE account
-                        </Text>
-                        {!accountDetailsLoading && accountDetails ? (
-                            accountDetails.customer ? (
-                                <Text span size='xs' c='dimmed'>
-                                    Linked to customer{' '}
-                                    {accountDetails.customer.name} (
-                                    {accountDetails.phoneNumber}).
-                                </Text>
-                            ) : (
-                                <Text span size='xs' c='dimmed'>
-                                    Claim account: {accountDetails.phoneNumber}{' '}
-                                    using the one-time code provided.
-                                    Provisioned{' '}
-                                    {formatDate(accountDetails.createdAt)}
-                                    {accountDetails.lastUsedAt
-                                        ? ` · last used ${dayjs(accountDetails.lastUsedAt).fromNow()}`
-                                        : ' · never used'}
-                                    <Group
-                                        component='span'
-                                        gap='xs'
-                                        display='inline-flex'
-                                        ml={6}
-                                        style={{ verticalAlign: 'middle' }}
-                                    >
-                                        <Badge
-                                            color={
-                                                accountDetails.status ===
-                                                'active'
-                                                    ? 'green'
-                                                    : accountDetails.status ===
-                                                        'suspended'
-                                                      ? 'orange'
-                                                      : 'red'
-                                            }
-                                            variant='light'
-                                            size='sm'
-                                        >
-                                            {accountDetails.status}
-                                        </Badge>
-                                        {accountDetails.awaitingClaim ? (
-                                            <Badge
-                                                color='violet'
-                                                variant='light'
-                                                size='sm'
-                                            >
-                                                Awaiting claim
-                                            </Badge>
-                                        ) : null}
-                                    </Group>
-                                </Text>
-                            )
-                        ) : null}{' '}
-                    </Stack>
-                }
-                styles={{ header: { alignItems: 'flex-start' } }}
+                onClose={() => {
+                    if (!migrating && !regenerating) setDetailsAccountId(null);
+                }}
+                title='PPPoE account details'
+                classNames={{
+                    content: classes.content,
+                    header: classes.header,
+                    body: classes.body,
+                }}
+                closeButtonProps={{
+                    'aria-label': 'Close account details',
+                    size: 44,
+                    disabled: migrating || regenerating,
+                }}
+                closeOnClickOutside={false}
+                closeOnEscape={!migrating && !regenerating}
+                transitionProps={{ duration: 0 }}
                 centered
-                size='lg'
+                size={640}
             >
                 {accountDetailsLoading ? (
                     <Center py='xl'>
                         <ResourceLoader label='Loading PPPoE account details' />
                     </Center>
                 ) : accountDetails ? (
-                    <Stack gap='md'>
-                        <CredentialField
-                            label='PPPoE username'
-                            value={accountDetails.username}
-                            description='Router sign-in username.'
-                        />
-                        {accountDetails.password ? (
+                    <Stack gap='lg'>
+                        <FocusTrap.InitialFocus />
+                        <Stack gap='sm' className={classes.summary}>
+                            <Group justify='space-between'>
+                                <Text fw={600}>
+                                    {accountDetails.phoneNumber}
+                                </Text>
+                                <Badge
+                                    color={
+                                        accountDetails.status === 'active'
+                                            ? 'green'
+                                            : accountDetails.status ===
+                                                'suspended'
+                                              ? 'orange'
+                                              : 'red'
+                                    }
+                                    variant='light'
+                                >
+                                    {accountDetails.status}
+                                </Badge>
+                            </Group>
+                            <Text size='sm' c='dimmed'>
+                                {accountDetails.customer
+                                    ? `Linked to ${accountDetails.customer.name}.`
+                                    : regenerated?.linked
+                                      ? 'Customer linked. No claim code needed.'
+                                      : accountDetails.awaitingClaim
+                                        ? 'Awaiting customer claim. Share a one-time code to link this account.'
+                                        : 'No customer linked.'}
+                            </Text>
+                            <Text size='xs' c='dimmed'>
+                                Provisioned{' '}
+                                {formatDate(accountDetails.createdAt)}.{' '}
+                                {accountDetails.lastUsedAt
+                                    ? `Last used ${dayjs(accountDetails.lastUsedAt).fromNow()}.`
+                                    : 'Never used.'}
+                            </Text>
+                        </Stack>
+                        <Stack gap='md'>
+                            <Text fw={600}>Router credentials</Text>
                             <CredentialField
-                                label='PPPoE password'
-                                value={accountDetails.password}
-                                description='Router sign-in password.'
+                                label='PPPoE username'
+                                value={
+                                    regenerated?.username ??
+                                    accountDetails.username
+                                }
+                                description='Router sign-in username.'
                             />
-                        ) : null}
+                            {(regenerated?.password ??
+                            accountDetails.password) ? (
+                                <CredentialField
+                                    label='PPPoE password'
+                                    value={
+                                        regenerated?.password ??
+                                        accountDetails.password ?? ''
+                                    }
+                                    description='Router sign-in password.'
+                                />
+                            ) : null}
+                        </Stack>
                         {regenerated?.claimCode ? (
-                            <CredentialField
-                                label='One-time claim code'
-                                value={regenerated.claimCode}
-                                description='Sign in, then enter once under Service account.'
-                            />
+                            <Stack gap='sm' className={classes.claim}>
+                                <CredentialField
+                                    label='One-time claim code'
+                                    value={regenerated.claimCode}
+                                    description='Customer: sign in, then enter under Service account.'
+                                />
+                            </Stack>
                         ) : null}
 
-                        <Stack gap={4}>
+                        <Stack gap='sm' className={classes.service}>
+                            <Text fw={600}>Service network</Text>
                             <Flex
                                 gap='xs'
                                 align='flex-end'
                                 direction={{ base: 'column', xs: 'row' }}
                             >
                                 <Select
-                                    label='NAS device (PPPoE instance)'
+                                    label='Assigned NAS device'
                                     placeholder='Select a NAS device'
                                     data={nasOptions}
                                     value={migrateNas}
                                     onChange={setMigrateNas}
                                     searchable
+                                    disabled={migrating || regenerating}
                                     filter={fuseOptionsFilter}
                                     nothingFoundMessage='No NAS devices — create one first'
                                     aria-describedby='pppoe-migration-description'
@@ -1351,6 +1478,7 @@ export default function UsersPage() {
                                     color='orange'
                                     loading={migrating}
                                     disabled={
+                                        regenerating ||
                                         !migrateNas ||
                                         migrateNas ===
                                             accountDetails.nasDeviceId
@@ -1359,7 +1487,7 @@ export default function UsersPage() {
                                     w={{ base: '100%', xs: 'auto' }}
                                     style={{ flexShrink: 0 }}
                                 >
-                                    Migrate
+                                    Move account
                                 </Button>
                             </Flex>
                             <Text
@@ -1370,20 +1498,24 @@ export default function UsersPage() {
                                 Changing networks disconnects current sessions.
                             </Text>
                         </Stack>
-                        <Group justify='flex-end' mt='sm'>
-                            {accountDetails.awaitingClaim ? (
+                        <div className={classes.actions}>
+                            {accountDetails.awaitingClaim && !regenerated?.linked ? (
                                 <Button
                                     variant='light'
                                     onClick={regenerateClaim}
                                     loading={regenerating}
+                                    disabled={migrating}
                                 >
                                     Regenerate credentials
                                 </Button>
                             ) : null}
-                            <Button onClick={() => setDetailsAccountId(null)}>
+                            <Button
+                                disabled={migrating || regenerating}
+                                onClick={() => setDetailsAccountId(null)}
+                            >
                                 Close
                             </Button>
-                        </Group>
+                        </div>
                     </Stack>
                 ) : (
                     <Center py='xl'>
