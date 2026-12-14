@@ -17,7 +17,7 @@ import { AiOutlineExclamationCircle } from 'react-icons/ai';
 import { ModalActionsContext } from '../../App.tsx';
 import { ResourceLoader } from '../LoadingDialog.tsx';
 import { useSession } from '../../lib/auth.ts';
-import { usePppoeAccounts } from '../../lib/store.ts';
+import { useNasScope, usePppoeAccounts } from '../../lib/store.ts';
 import type { Package, Packages } from '../../types/index.ts';
 
 export const dataScale = new humanFormat.Scale({
@@ -58,11 +58,15 @@ export function PackagePricing({
 
     const { startBuy, openLogin } = useContext(ModalActionsContext);
     const session = useSession();
-    const { clients, loading: accountsLoading, selectedAccountId } =
+    const { clients, loading: accountsLoading, selectedAccountId, signupRequests } =
         usePppoeAccounts();
+    const { nasDeviceId } = useNasScope();
+    const pendingApproval = signupRequests?.some((request) => request.status === 'pending' && request.nasDeviceId === nasDeviceId);
     const selectedAccount = clients.find(
         (client) => client.accountId === selectedAccountId,
     );
+    const awaitingProvisioning = Boolean(session.data?.session) &&
+        !accountsLoading && !selectedAccount?.availableOnPortal;
 
     // A category is always selected: fall back to the first one when the
     // selection is unset (packages still loading) or stale.
@@ -93,13 +97,15 @@ export function PackagePricing({
                     <Text size='lg' fw={600}>
                         Available Packages
                     </Text>
-                    {loading && !error ? (
+                    {(loading || accountsLoading) && !error ? (
                         <ResourceLoader label='Loading available packages...' />
                     ) : (
                         <Alert
-                            color={error ? 'red' : 'orange'}
+                            color={awaitingProvisioning ? 'orange' : error ? 'red' : 'orange'}
                             title={
-                                error
+                                awaitingProvisioning
+                                    ? pendingApproval ? 'Awaiting admin approval' : 'Service account required'
+                                    : error
                                     ? 'Could not load packages'
                                     : 'Warning'
                             }
@@ -107,10 +113,13 @@ export function PackagePricing({
                         >
                             <Stack gap='sm'>
                                 <Text>
-                                    {error ??
-                                        'Could not find PPPoE packages. Contact the admin to make sure packages are available.'}
+                                    {awaitingProvisioning
+                                        ? pendingApproval
+                                            ? 'Waiting for admin approval. Packages will appear automatically once approved.'
+                                            : 'Use your admin\'s claim code under Service account to view packages.'
+                                        : error ?? 'No packages available. Contact your admin.'}
                                 </Text>
-                                {error ? (
+                                {error && !awaitingProvisioning ? (
                                     <Button
                                         variant='light'
                                         color='red'

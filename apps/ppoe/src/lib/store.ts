@@ -15,6 +15,8 @@ import {
     getPackages,
     getServiceConfig,
     getStatus,
+    getSignupRequests,
+    type SignupRequest,
     setNasDeviceId,
     type Client,
 } from './api.ts';
@@ -31,6 +33,7 @@ type PortalSnapshot = {
 };
 
 type AccountSnapshot = {
+    signupRequests: SignupRequest[] | null;
     clients: PppoeClient[];
     selectedAccountId: string | null;
     config: PppoeServiceConfig | null;
@@ -55,6 +58,7 @@ let scopeSnapshot: ScopeSnapshot = {
     nasDeviceId: currentNasDeviceId(),
 };
 let accountSnapshot: AccountSnapshot = {
+    signupRequests: null,
     clients: [],
     selectedAccountId: null,
     config: null,
@@ -283,6 +287,7 @@ export function loadPppoePortal(
             quotaFlight = null;
             quotaFlightAccountId = null;
             publishAccount({
+                signupRequests: null,
                 clients: [],
                 selectedAccountId: null,
                 config: null,
@@ -333,6 +338,20 @@ export function refreshPppoePackages() {
     // Refresh eligibility and supersede older loads without clearing cached
     // packages: active-package labels must stay visible while revalidating.
     return loadPppoePortal(scope.userId, scope.nasDeviceId, true);
+}
+
+export async function refreshPppoeSignupRequests() {
+    const userId = clientUserId;
+    if (!userId) return;
+    try {
+        const result = await getSignupRequests();
+        if (clientUserId !== userId || !result.success || !result.data) return;
+        publishAccount({ signupRequests: result.data });
+        // Approval changes both account ownership and package eligibility.
+        await refreshPppoeAccounts();
+    } catch {
+        // Keep the last request snapshot; the next visible poll retries.
+    }
 }
 
 export function refreshPppoeAccounts() {

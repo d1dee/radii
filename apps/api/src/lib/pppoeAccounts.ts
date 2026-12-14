@@ -9,6 +9,7 @@ import {
     nasSetupScript,
     packagePayments,
     pppoeServiceAccounts,
+    pppoeSignupRequests,
     radcheck,
     user,
     userAdminTag,
@@ -51,34 +52,35 @@ export async function provisionPppoeAccountByPhone(
     fields: { name?: string; location?: string } = {},
 ) {
     const normalizedPhone = zPhoneNumber.parse(phoneNumber);
-    const [device] = await db
-        .select({ id: nasDevice.id })
-        .from(nasDevice)
-        .where(
-            and(
-                eq(nasDevice.id, nasDeviceId),
-                eq(nasDevice.ownerId, tenantAdminId),
-            ),
-        )
-        .limit(1);
-    if (!device) throw new Error('Unknown NAS device');
-    const [customer] = await db
-        .select({ id: user.id })
-        .from(user)
-        .where(eq(user.username, normalizedPhone))
-        .limit(1);
-    const claimCode = customer
-        ? null
-        : randomFromAlphabet(8, CLAIM_CODE_CHARS);
-    const claimCodeHash = claimCode ? hashClaimCode(claimCode) : null;
+    const claimCode = randomFromAlphabet(8, CLAIM_CODE_CHARS);
+    const claimCodeHash = hashClaimCode(claimCode);
     const id = randomUUID();
 
     const account = await db.transaction(async (tx) => {
+        const [device] = await tx
+            .select({ id: nasDevice.id })
+            .from(nasDevice)
+            .where(and(eq(nasDevice.id, nasDeviceId), eq(nasDevice.ownerId, tenantAdminId)))
+            .limit(1).for('share');
+        if (!device) throw new Error('Unknown NAS device');
+        const [customer] = await tx
+            .select({ id: user.id })
+            .from(user)
+            .where(eq(user.username, normalizedPhone))
+            .limit(1).for('update');
+        const [pendingRequest] = customer ? await tx.select({ id: pppoeSignupRequests.id })
+            .from(pppoeSignupRequests).where(and(
+                eq(pppoeSignupRequests.customerUserId, customer.id),
+                eq(pppoeSignupRequests.requestedPhone, normalizedPhone),
+                eq(pppoeSignupRequests.requestedAdminId, tenantAdminId),
+                eq(pppoeSignupRequests.nasDeviceId, nasDeviceId),
+                eq(pppoeSignupRequests.status, 'pending'),
+            )).limit(1).for('update') : [];
         await tx
             .insert(pppoeServiceAccounts)
             .values({
                 id,
-                customerUserId: customer?.id ?? null,
+                customerUserId: null,
                 tenantAdminId,
                 nasDeviceId,
                 normalizedPhone,
@@ -98,11 +100,12 @@ export async function provisionPppoeAccountByPhone(
             .where(
                 and(
                     eq(pppoeServiceAccounts.nasDeviceId, nasDeviceId),
+                    eq(pppoeServiceAccounts.tenantAdminId, tenantAdminId),
                     eq(pppoeServiceAccounts.normalizedPhone, normalizedPhone),
                     ne(pppoeServiceAccounts.status, 'closed'),
                 ),
             )
-            .limit(1);
+            .limit(1).for('update');
         if (!existing && customer) {
             [existing] = await tx
                 .select()
@@ -110,11 +113,12 @@ export async function provisionPppoeAccountByPhone(
                 .where(
                     and(
                         eq(pppoeServiceAccounts.nasDeviceId, nasDeviceId),
+                        eq(pppoeServiceAccounts.tenantAdminId, tenantAdminId),
                         eq(pppoeServiceAccounts.customerUserId, customer.id),
                         ne(pppoeServiceAccounts.status, 'closed'),
                     ),
                 )
-                .limit(1);
+                .limit(1).for('update');
         }
         if (!existing) throw new Error('Could not provision PPPoE account');
         if (
@@ -125,7 +129,9 @@ export async function provisionPppoeAccountByPhone(
             throw new Error('PPPoE account is linked to another customer');
         }
 
-        const linkedUserId = existing.customerUserId ?? customer?.id ?? null;
+        // Only an explicit, identity-matched request authorizes admin approval.
+        // Portal context and a registered phone alone never authorize adoption.
+        const linkedUserId = existing.customerUserId ?? (pendingRequest ? customer!.id : null);
         const nextClaimCode = linkedUserId ? null : claimCode;
         const nextClaimCodeHash = linkedUserId ? null : claimCodeHash;
         const [updated] = await tx
@@ -202,6 +208,12 @@ export async function provisionPppoeAccountByPhone(
                 });
         } else if (linkedUserId) {
             await seedClaimedCustomerTag(tx, updated);
+        }
+        if (pendingRequest && linkedUserId === customer?.id && updated.normalizedPhone === normalizedPhone) {
+            await tx.update(pppoeSignupRequests).set({ status: 'provisioned', provisionedAt: new Date() })
+                .where(and(
+                    eq(pppoeSignupRequests.id, pendingRequest.id),
+                ));
         }
         return {
             account: updated,
@@ -357,125 +369,6 @@ async function seedClaimedCustomerTag(
         .onConflictDoNothing({ target: [userAdminTag.adminId, userAdminTag.userId] });
 }
 
-// One dialer account per customer per NAS device: self-service purchases on
-// the NAS-scoped portal key the account on (customer, NAS), so the same phone
-// gets a distinct line on every network it subscribes to. A legacy account
-// with no NAS yet is adopted (bonded to this NAS) instead of duplicating it.
-export async function ensurePppoeServiceAccount(
-    customerUserId: string,
-    tenantAdminId: string,
-    nasDeviceId: string,
-) {
-    const [customer] = await db
-        .select({ username: user.username })
-        .from(user)
-        .where(eq(user.id, customerUserId))
-        .limit(1);
-    const normalizedPhone = zPhoneNumber.parse(customer?.username);
-
-    const [existing] = await db
-        .select()
-        .from(pppoeServiceAccounts)
-        .where(
-            and(
-                eq(pppoeServiceAccounts.customerUserId, customerUserId),
-                eq(pppoeServiceAccounts.nasDeviceId, nasDeviceId),
-                ne(pppoeServiceAccounts.status, 'closed'),
-            ),
-        )
-        .limit(1);
-    if (existing) return existing;
-
-    const [legacy] = await db
-        .select()
-        .from(pppoeServiceAccounts)
-        .where(
-            and(
-                eq(pppoeServiceAccounts.customerUserId, customerUserId),
-                eq(pppoeServiceAccounts.tenantAdminId, tenantAdminId),
-                isNull(pppoeServiceAccounts.nasDeviceId),
-                ne(pppoeServiceAccounts.status, 'closed'),
-            ),
-        )
-        .limit(1);
-    if (legacy) {
-        const [adopted] = await db
-            .update(pppoeServiceAccounts)
-            .set({ nasDeviceId })
-            .where(
-                and(
-                    eq(pppoeServiceAccounts.id, legacy.id),
-                    isNull(pppoeServiceAccounts.nasDeviceId),
-                ),
-            )
-            .returning();
-        if (adopted) return adopted;
-    }
-
-    // An admin-provisioned unclaimed account may already hold this
-    // (NAS, phone) pair: the customer proved phone ownership by signing in,
-    // so the first purchase on that network adopts (claims) it instead of
-    // colliding with it.
-    const [unclaimed] = await db
-        .select()
-        .from(pppoeServiceAccounts)
-        .where(
-            and(
-                eq(pppoeServiceAccounts.nasDeviceId, nasDeviceId),
-                eq(pppoeServiceAccounts.normalizedPhone, normalizedPhone),
-                isNull(pppoeServiceAccounts.customerUserId),
-                ne(pppoeServiceAccounts.status, 'closed'),
-            ),
-        )
-        .limit(1);
-    if (unclaimed) {
-        const adopted = await db.transaction(async (tx) => {
-            const [adopted] = await tx
-                .update(pppoeServiceAccounts)
-                .set({ customerUserId, claimCodeHash: null })
-                .where(
-                    and(
-                        eq(pppoeServiceAccounts.id, unclaimed.id),
-                        isNull(pppoeServiceAccounts.customerUserId),
-                    ),
-                )
-                .returning();
-            if (adopted) await seedClaimedCustomerTag(tx, adopted);
-            return adopted;
-        });
-        if (adopted) return adopted;
-    }
-
-    const id = randomUUID();
-    const [created] = await db
-        .insert(pppoeServiceAccounts)
-        .values({
-            id,
-            customerUserId,
-            tenantAdminId,
-            nasDeviceId,
-            normalizedPhone,
-            username: generatedUsername(id),
-        })
-        .onConflictDoNothing()
-        .returning();
-    if (created) return created;
-
-    const [raced] = await db
-        .select()
-        .from(pppoeServiceAccounts)
-        .where(
-            and(
-                eq(pppoeServiceAccounts.customerUserId, customerUserId),
-                eq(pppoeServiceAccounts.nasDeviceId, nasDeviceId),
-                ne(pppoeServiceAccounts.status, 'closed'),
-            ),
-        )
-        .limit(1);
-    if (!raced) throw new Error('Could not create PPPoE service account');
-    return raced;
-}
-
 export async function getPppoeAccountForPayment(
     payment: typeof packagePayments.$inferSelect,
 ) {
@@ -488,39 +381,15 @@ export async function getPppoeAccountForPayment(
         if (
             !account ||
             account.customerUserId !== payment.userId ||
-            account.tenantAdminId !== payment.tenantAdminId
+            account.tenantAdminId !== payment.tenantAdminId ||
+            account.nasDeviceId === null ||
+            account.nasDeviceId !== payment.nasDeviceId
         )
             return null;
-        // The payment's NAS is authoritative: bond an account that has none
-        // yet, and refuse an account already bound to a different NAS so a
-        // payment can never activate the line on the wrong router.
-        if (account.nasDeviceId === null) {
-            const [bonded] = await db
-                .update(pppoeServiceAccounts)
-                .set({ nasDeviceId: payment.nasDeviceId })
-                .where(
-                    and(
-                        eq(pppoeServiceAccounts.id, account.id),
-                        isNull(pppoeServiceAccounts.nasDeviceId),
-                    ),
-                )
-                .returning();
-            return bonded ?? account;
-        }
-        if (account.nasDeviceId !== payment.nasDeviceId) return null;
         return account;
     }
-    if (!payment.tenantAdminId || !payment.nasDeviceId) return null;
-    const account = await ensurePppoeServiceAccount(
-        payment.userId,
-        payment.tenantAdminId,
-        payment.nasDeviceId,
-    );
-    await db
-        .update(packagePayments)
-        .set({ pppoeServiceAccountId: account.id })
-        .where(eq(packagePayments.id, payment.id));
-    return account;
+    // A payment without an adopted account cannot create or claim a line.
+    return null;
 }
 
 export async function getPppoeAccountForActivation(activationId: string) {

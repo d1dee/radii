@@ -27,6 +27,7 @@ import {
     packagePayments,
     packageAudiences,
     packages,
+    pppoeServiceAccounts,
     radacct,
     transaction,
     transactionLog,
@@ -837,6 +838,18 @@ export async function createPayment(data: {
     // activation consumes, without resolving or invoking a payment provider.
     return db.transaction(async (tx) => {
         if (!tenantAdminId || !nasDeviceId) throw new PackageEligibilityError();
+        if (data.pkg.type === 'pppoe') {
+            const [account] = data.pppoeServiceAccountId ? await tx.select({ id: pppoeServiceAccounts.id })
+                .from(pppoeServiceAccounts)
+                .where(and(
+                    eq(pppoeServiceAccounts.id, data.pppoeServiceAccountId),
+                    eq(pppoeServiceAccounts.customerUserId, data.userId),
+                    eq(pppoeServiceAccounts.tenantAdminId, tenantAdminId),
+                    eq(pppoeServiceAccounts.nasDeviceId, nasDeviceId),
+                    eq(pppoeServiceAccounts.status, 'active'),
+                )).limit(1).for('share') : [];
+            if (!account) throw new PackageEligibilityError('Claim a PPPoE service account from your admin for this network before purchasing.');
+        }
         // Serialize this customer's orders within the provider so concurrent
         // requests cannot consume the same limited offer more than once.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${tenantAdminId}:${data.userId}`}, 0))`);

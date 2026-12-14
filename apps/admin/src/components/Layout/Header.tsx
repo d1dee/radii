@@ -1,5 +1,7 @@
 import {
     Burger,
+    Badge,
+    Indicator,
     Avatar,
     Group,
     Menu,
@@ -10,11 +12,14 @@ import {
     useMantineColorScheme,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { MdArrowOutward, MdDarkMode, MdLightMode, MdLogout, MdSettings } from 'react-icons/md';
+import { MdArrowOutward, MdDarkMode, MdLightMode, MdLogout, MdSettings, MdPersonAdd } from 'react-icons/md';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { authClient, useSession } from '@/lib/auth';
 import { reportClientError } from '@/lib/clientError';
+import { getPendingPppoeSignups, type PendingPppoeSignup } from '@/lib/api';
+import { useAutoRefresh } from '@/lib/autoRefresh';
 
 interface HeaderProps {
     opened: boolean;
@@ -23,6 +28,20 @@ interface HeaderProps {
 
 export function Header({ opened, onMenuClick }: HeaderProps) {
     const { data: session } = useSession();
+    const [signups, setSignups] = useState<PendingPppoeSignup[]>([]);
+    const [signupLoadError, setSignupLoadError] = useState(false);
+    const refreshSignups = useCallback(async () => {
+        const result = await getPendingPppoeSignups();
+        setSignupLoadError(!result.success);
+        if (result.success && result.data) setSignups(result.data);
+    }, []);
+    useEffect(() => {
+        void refreshSignups();
+        const refresh = () => { void refreshSignups(); };
+        window.addEventListener('pppoe-signups-changed', refresh);
+        return () => window.removeEventListener('pppoe-signups-changed', refresh);
+    }, [refreshSignups]);
+    useAutoRefresh(() => void refreshSignups());
     const navigate = useNavigate();
     const { setColorScheme } = useMantineColorScheme();
     const colorScheme = useComputedColorScheme('light');
@@ -91,12 +110,14 @@ export function Header({ opened, onMenuClick }: HeaderProps) {
                 <Menu.Target>
                     <UnstyledButton
                         className='admin-account-button'
-                        aria-label='Admin account menu'
+                        aria-label={`Admin account menu${signups.length > 0 ? `, ${signups.length} new user${signups.length === 1 ? '' : 's'} awaiting approval` : ''}`}
                     >
                         <Group gap='xs' wrap='nowrap'>
-                            <Avatar color='blue' radius='xl' size='md'>
-                                {initials}
-                            </Avatar>
+                            <Indicator color='red' disabled={signups.length === 0} size={10} offset={3} withBorder inline style={{ flexShrink: 0 }}>
+                                <Avatar color='blue' radius='xl' size='md'>
+                                    {initials}
+                                </Avatar>
+                            </Indicator>
                             <Stack
                                 gap={0}
                                 visibleFrom='sm'
@@ -116,6 +137,17 @@ export function Header({ opened, onMenuClick }: HeaderProps) {
                 </Menu.Target>
                 <Menu.Dropdown>
                     <Menu.Label>Admin console</Menu.Label>
+                    <Menu.Item
+                        component={Link}
+                        to='/users'
+                        leftSection={<MdPersonAdd size={16} />}
+                        rightSection={signups.length > 0 ? <Badge color='red' size='sm' variant='light' aria-hidden>{signups.length}</Badge> : null}
+                        aria-label={`New users, ${signups.length} pending signup request${signups.length === 1 ? '' : 's'}`}
+                    >
+                        New users
+                    </Menu.Item>
+                    {signupLoadError ? <Menu.Item onClick={() => void refreshSignups()}>Could not load notifications. Retry</Menu.Item> : null}
+                    <Menu.Divider />
                     <Menu.Item
                         leftSection={<MdSettings size={16} />}
                         onClick={() => navigate('/settings')}

@@ -32,6 +32,12 @@ export const loginSchema = z.object({
     pin: zPin,
 });
 
+export const pppoeClaimCodeSchema = z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{8}$/, 'Enter the 8-character claim code from your admin');
+
 export const signUpSchema = z
     .object({
         phoneNumber: zPhoneNumber,
@@ -49,6 +55,12 @@ export const signUpSchema = z
         message: 'PIN and verification PIN do not match',
         path: ['verifyPin'],
     });
+
+export const pppoeSignUpSchema = signUpSchema.safeExtend({
+    nasDeviceId: z.uuid().nullish(),
+    // Signup is only an identity and provisioning request, never adoption.
+    claimCode: z.never().optional(),
+});
 
 // --- PIN reset (SMS OTP) -----------------------------------------------------
 // A locked-out portal user requests a 6-digit code by phone, then redeems it

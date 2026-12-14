@@ -7,6 +7,7 @@
 import {
     forgotPinSchema,
     loginSchema,
+    pppoeSignUpSchema,
     resetPinSchema,
     signUpSchema,
 } from '@radii/shared';
@@ -17,6 +18,8 @@ import { apiLogger } from '../logging';
 import type { AppContext } from '../types';
 import { jsonError, jsonFieldErrors } from './error';
 import { portalOtpConnection } from './sms';
+import { requestPppoeProvisioning } from './pppoeSignups';
+import { getAdminIdForNasDevice } from './adminSettings';
 import {
     claimPppoeAccount,
     pendingPppoeClaimExists,
@@ -207,7 +210,16 @@ export function respondAuthError(c: AppContext, err: unknown) {
 // POST /register equivalent: creates the better-auth user (phone = username,
 // PIN = password) and forwards the session cookies to the client.
 export async function registerPhonePin(c: AppContext) {
-    const parsed = signUpSchema.safeParse(await c.req.json().catch(() => ({})));
+    return registerPortalPhonePin(c, false);
+}
+
+export async function registerPppoePhonePin(c: AppContext) {
+    return registerPortalPhonePin(c, true);
+}
+
+async function registerPortalPhonePin(c: AppContext, pppoeSignup: boolean) {
+    const parsed = (pppoeSignup ? pppoeSignUpSchema : signUpSchema)
+        .safeParse(await c.req.json().catch(() => ({})));
     if (!parsed.success) {
         return jsonFieldErrors(
             c,
@@ -217,6 +229,11 @@ export async function registerPhonePin(c: AppContext) {
     }
 
     const { phoneNumber, pin, claimCode } = parsed.data;
+    const nasDeviceId = 'nasDeviceId' in parsed.data && typeof parsed.data.nasDeviceId === 'string'
+        ? parsed.data.nasDeviceId : null;
+    if (nasDeviceId && !(await getAdminIdForNasDevice(nasDeviceId))) {
+        return jsonError(c, 400, 'Unknown NAS device. Open the portal link supplied by your admin.');
+    }
 
     if (
         claimCode &&
@@ -258,6 +275,19 @@ export async function registerPhonePin(c: AppContext) {
             }
         }
 
+        if (pppoeSignup) {
+            try {
+                const request = await requestPppoeProvisioning(response.user.id, nasDeviceId);
+                return forwardCookies(c, headers, { success: true, data: request });
+            } catch (error) {
+                // Better Auth has already committed the identity. Keep its
+                // session usable so the customer can retry the request safely.
+                logger.error('PPPoE signup request persistence failed', { error });
+                const result = jsonError(c, 503, 'Your sign-in account was created, but the provisioning request could not be saved. Sign in and use Request admin provisioning under Service account to retry.');
+                for (const cookie of headers.getSetCookie()) result.headers.append('Set-Cookie', cookie);
+                return result;
+            }
+        }
         return forwardCookies(c, headers, { success: true, data: null });
     } catch (err) {
         return respondAuthError(c, err);

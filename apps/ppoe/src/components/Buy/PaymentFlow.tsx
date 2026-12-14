@@ -86,7 +86,11 @@ export function PaymentFlow({
             centered
         >
             <Paper m='md'>
-                {status === 'buy' && seed ? (
+                {status === 'buy' && !loading && seed && !serviceAccountId ? (
+                    <Alert color='orange' title='Claim a service account first'>
+                        Enter this network admin's claim code under Service account before buying.
+                    </Alert>
+                ) : status === 'buy' && seed ? (
                     <BuyForm
                         packageId={seed.packageId}
                         price={seed.price}

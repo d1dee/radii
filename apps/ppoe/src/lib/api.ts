@@ -341,9 +341,22 @@ export function register(body: {
     phoneNumber: string;
     pin: string;
     verifyPin: string;
-    claimCode?: string;
 }) {
-    return request('/register', body, { method: 'POST' });
+    return request<{ status: string; routed: boolean }>('/register', { ...body, nasDeviceId: currentNasDeviceId() }, { method: 'POST' });
+}
+
+export type SignupRequest = { status: 'pending' | 'provisioned'; nasDeviceId: string | null; nasName: string | null };
+
+export function getSignupRequests() {
+    return request<SignupRequest[]>('/signup-requests');
+}
+
+export function requestProvisioning() {
+    return request<{ status: 'pending' | 'provisioned' | 'member'; routed: boolean }>('/signup-request', { nasDeviceId: currentNasDeviceId() }, { method: 'POST' });
+}
+
+export function claimAccount(claimCode: string) {
+    return request<{ accountId: string }>('/claim', { claimCode }, { method: 'POST' });
 }
 
 export function login(body: { phoneNumber: string; pin: string }) {
