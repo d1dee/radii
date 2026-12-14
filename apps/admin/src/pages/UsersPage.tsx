@@ -24,6 +24,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { PhoneNumberInput } from '@radii/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
     MdAdd,
     MdBlock,
@@ -57,6 +58,7 @@ import {
     getUserActivations,
     getAllNasDevices,
     getPppoeAccount,
+    getPendingPppoeSignups,
     migratePppoeAccountNas,
     provisionPppoeAccount,
     setUserTag,
@@ -70,6 +72,7 @@ import {
     type PackageType,
     type PppoeAccountDetail,
     type ProvisionedPppoeAccount,
+    type PendingPppoeSignup,
 } from '@/lib/api';
 import { useAutoRefresh } from '@/lib/autoRefresh';
 import { warnBackgroundFailure } from '@/lib/clientError';
@@ -137,6 +140,20 @@ function CredentialField({
 }
 
 export default function UsersPage() {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [signupRequests, setSignupRequests] = useState<PendingPppoeSignup[]>([]);
+    const [signupError, setSignupError] = useState<string | null>(null);
+    const refreshSignups = useCallback(async () => {
+        const result = await getPendingPppoeSignups();
+        if (result.success && result.data) {
+            setSignupRequests(result.data);
+            setSignupError(null);
+        } else {
+            setSignupError(result.success ? 'Could not load signup requests' : result.message);
+        }
+    }, []);
+    useEffect(() => { void refreshSignups(); }, [refreshSignups]);
+    useAutoRefresh(() => void refreshSignups());
     const { settings, loaded } = useAdminSettings();
     const [perPage, setPerPage] = useTablePageSize(
         settings.dashboard.perPage,
@@ -352,7 +369,9 @@ export default function UsersPage() {
         notifications.show({
             color: 'green',
             title: 'Credentials regenerated',
-            message: 'Share the new claim code with the customer.',
+            message: result.data.linked
+                ? 'Customer linked. No claim code needed.'
+                : 'Share the new claim code with the customer.',
         });
         void load(page, true);
     }
@@ -464,10 +483,10 @@ export default function UsersPage() {
         return { online, flagged, revenue };
     }, [data]);
 
-    function openProvision() {
-        setProvisionPhone('');
+    function openProvision(request?: PendingPppoeSignup) {
+        setProvisionPhone(request?.phoneNumber ?? '');
         setProvisionNas(
-            nasDevices.length === 1 ? nasDevices[0]!.id : provisionNas,
+            request?.nasDeviceId ?? (nasDevices.length === 1 ? nasDevices[0]!.id : provisionNas),
         );
         setProvisionName('');
         setProvisionLocation('');
@@ -476,6 +495,16 @@ export default function UsersPage() {
         setProvisioned(null);
         setProvisionOpened(true);
     }
+
+    useEffect(() => {
+        const requestId = searchParams.get('signup');
+        const request = signupRequests.find((item) => item.id === requestId);
+        if (!request) return;
+        openProvision(request);
+        const next = new URLSearchParams(searchParams);
+        next.delete('signup');
+        setSearchParams(next, { replace: true });
+    }, [searchParams, signupRequests]);
 
     function openQuickAction(
         user: AdminUserRow,
@@ -583,6 +612,8 @@ export default function UsersPage() {
             return;
         }
         setProvisioned(result.data);
+        void refreshSignups();
+        window.dispatchEvent(new Event('pppoe-signups-changed'));
         notifications.show({
             color: 'green',
             title: 'PPPoE credentials provisioned',
@@ -607,14 +638,14 @@ export default function UsersPage() {
                     </Stack>
                     <Button
                         leftSection={<MdAdd />}
-                        onClick={openProvision}
+                        onClick={() => openProvision()}
                         visibleFrom='md'
                     >
                         Provision PPPoE
                     </Button>
                     <Button
                         leftSection={<MdAdd />}
-                        onClick={openProvision}
+                        onClick={() => openProvision()}
                         hiddenFrom='md'
                         size='xs'
                         w='150'
@@ -624,6 +655,24 @@ export default function UsersPage() {
                 </Group>
             }
         >
+            {signupError ? <Text c='red' role='alert'>{signupError}</Text> : null}
+            {signupRequests.length > 0 ? (
+                <Card withBorder padding='md' radius='md'>
+                    <Stack gap='sm'>
+                        <Title order={4}>Pending PPPoE signups ({signupRequests.length})</Title>
+                        <Text size='sm' c='dimmed'>Provision to approve signup and link the customer. No claim code needed. PINs stay private.</Text>
+                        {signupRequests.map((request) => (
+                            <Group key={request.id} justify='space-between'>
+                                <Stack gap={0}>
+                                    <Text size='sm' fw={500}>{request.phoneNumber}</Text>
+                                    <Text size='xs' c='dimmed'>{request.nasName} · {formatDate(request.createdAt)}</Text>
+                                </Stack>
+                                <Button size='xs' variant='light' onClick={() => openProvision(request)}>Review and provision</Button>
+                            </Group>
+                        ))}
+                    </Stack>
+                </Card>
+            ) : null}
             {!loading && !error && data && (
                 <SimpleGrid cols={{ base: 2, lg: 4 }}>
                     <SummaryCard
@@ -1051,8 +1100,8 @@ export default function UsersPage() {
                     <Stack gap='md'>
                         <Text size='sm' c='dimmed'>
                             {provisioned.linked
-                                ? `The account is linked to ${provisioned.phoneNumber}.`
-                                : `Give these details to ${provisioned.phoneNumber}. The claim code links the credentials during registration.`}
+                                ? `Linked to ${provisioned.phoneNumber}. No claim code needed.`
+                                : `Share with ${provisioned.phoneNumber}. Sign in, then claim under Service account.`}
                         </Text>
                         <Text size='sm'>
                             <Text span c='dimmed'>
@@ -1063,7 +1112,7 @@ export default function UsersPage() {
                         <CredentialField
                             label='PPPoE username'
                             value={provisioned.username}
-                            description='Username used by the router to connect.'
+                            description='Router sign-in username.'
                         />
                         {provisioned.label ? (
                             <Text size='sm'>
@@ -1073,17 +1122,17 @@ export default function UsersPage() {
                         <CredentialField
                             label='PPPoE password'
                             value={provisioned.password}
-                            description='Password used by the router to connect.'
+                            description='Router sign-in password.'
                         />
                         {provisioned.claimCode ? (
                             <CredentialField
                                 label='One-time claim code'
                                 value={provisioned.claimCode}
-                                description='Use once during registration to claim this account.'
+                                description='Sign in, then enter once under Service account.'
                             />
                         ) : null}
                         <Group justify='flex-end' mt='sm'>
-                            <Button variant='default' onClick={openProvision}>
+                            <Button variant='default' onClick={() => openProvision()}>
                                 Provision another
                             </Button>
                             <Button onClick={() => setProvisionOpened(false)}>
@@ -1095,13 +1144,12 @@ export default function UsersPage() {
                     <form onSubmit={submitProvision}>
                         <Stack gap='md'>
                             <Text size='sm' c='dimmed'>
-                                Credentials are created immediately. If the
-                                phone is not registered yet, a one-time claim
-                                code is generated for the customer.
+                                Approves matching pending signups. Other new accounts
+                                need a claim code. Existing links stay unchanged.
                             </Text>
                             <TextInput
                                 label='Name'
-                                description='Internal CRM name, hidden from the customer.'
+                                description='Private CRM name.'
                                 placeholder='e.g. Jane Mwangi'
                                 value={provisionName}
                                 onChange={(event) =>
@@ -1112,7 +1160,7 @@ export default function UsersPage() {
                             />
                             <PhoneNumberInput
                                 label='Customer phone number'
-                                description='Phone number used to register and claim the account.'
+                                description='Used to register and claim the account.'
                                 value={provisionPhone}
                                 onChange={(value) =>
                                     setProvisionPhone(value ?? '')
@@ -1121,7 +1169,7 @@ export default function UsersPage() {
                             />
                             <TextInput
                                 label='Location'
-                                description='Internal customer address or location.'
+                                description='Private address or location.'
                                 placeholder='e.g. Riverside Apartments, House 4B'
                                 value={provisionLocation}
                                 onChange={(event) =>
@@ -1134,7 +1182,7 @@ export default function UsersPage() {
                             />
                             <Select
                                 label='NAS device (PPPoE instance)'
-                                description='Network this PPPoE account connects through.'
+                                description='Service network.'
                                 placeholder='Select a NAS device'
                                 data={nasOptions}
                                 value={provisionNas}
@@ -1147,7 +1195,7 @@ export default function UsersPage() {
                             />
                             <TextInput
                                 label='PPPoE account tag'
-                                description='Customer-visible name to distinguish their accounts.'
+                                description='Account name shown to the customer.'
                                 placeholder='e.g. Shop 1, Home router'
                                 value={provisionLabel}
                                 onChange={(event) =>
@@ -1261,20 +1309,20 @@ export default function UsersPage() {
                         <CredentialField
                             label='PPPoE username'
                             value={accountDetails.username}
-                            description='Username used by the router to connect.'
+                            description='Router sign-in username.'
                         />
                         {accountDetails.password ? (
                             <CredentialField
                                 label='PPPoE password'
                                 value={accountDetails.password}
-                                description='Password used by the router to connect.'
+                                description='Router sign-in password.'
                             />
                         ) : null}
                         {regenerated?.claimCode ? (
                             <CredentialField
                                 label='One-time claim code'
                                 value={regenerated.claimCode}
-                                description='Use once during registration to claim this account.'
+                                description='Sign in, then enter once under Service account.'
                             />
                         ) : null}
 

@@ -31,6 +31,7 @@ import { useSession } from './lib/auth.ts';
 import {
     loadPppoePortal,
     refreshPppoeAccounts,
+    refreshPppoeSignupRequests,
     useNasScope,
     usePppoeAccounts,
     usePppoePortal,
@@ -114,8 +115,7 @@ export default function App() {
         usePppoeAccounts();
     // Purchases land on the account the portal is currently showing (the
     // account switcher selection also sets the NAS scope). If that account is
-    // not on the scoped network, pass null so the backend provisions one on
-    // the scoped NAS instead of misattributing the payment.
+    // not on the scoped network, checkout requires an admin claim code first.
     const purchaseAccountId =
         clients.find(
             (client) =>
@@ -136,6 +136,22 @@ export default function App() {
     useEffect(() => {
         if (!isPending && data?.session) void refreshPppoeAccounts();
     }, [data?.session, isPending, nasDeviceId]);
+
+    useEffect(() => {
+        if (isPending || !userId) return;
+        const refresh = () => {
+            if (document.visibilityState === 'visible') void refreshPppoeSignupRequests();
+        };
+        refresh();
+        const timer = window.setInterval(refresh, 10_000);
+        window.addEventListener('focus', refresh);
+        document.addEventListener('visibilitychange', refresh);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener('focus', refresh);
+            document.removeEventListener('visibilitychange', refresh);
+        };
+    }, [userId, isPending]);
 
     // Resume an interrupted purchase on first load (e.g. after a login
     // redirect). localStorage is synchronous, so the initial modal state can
@@ -243,6 +259,15 @@ export default function App() {
                                         setHavingIssues,
                                     ]}
                                 />
+                                {data?.session && !havingIssues ? (
+                                    <Suspense fallback={
+                                        <Alert title='Service account' mih={280}>
+                                            <ResourceLoader label='Loading service account...' />
+                                        </Alert>
+                                    }>
+                                        <PppoeAccountCard />
+                                    </Suspense>
+                                ) : null}
                                 {signedOut && !nasDeviceId ? (
                                     // Without a scoped network there is
                                     // nothing to show yet: signing in lets
@@ -288,17 +313,9 @@ export default function App() {
                                             </Suspense>
                                         ) : (
                                             <>
-                                                {data?.session ? (
-                                                    <Suspense fallback={
-                                                        <Alert title='Service account' mih={280}>
-                                                            <ResourceLoader label='Loading your connection and package details...' />
-                                                        </Alert>
-                                                    }>
-                                                        <PppoeAccountCard />
-                                                    </Suspense>
-                                                ) : (
+                                                {!data?.session ? (
                                                     <CurrentPackage />
-                                                )}
+                                                ) : null}
                                             </>
                                         )}
 

@@ -83,7 +83,7 @@ export function CurrentPackage() {
             });
             await Promise.all([refreshPppoeAccounts(), refreshPppoeQuota(selected.accountId)]);
         } catch {
-            notifications.show({ color: 'red', title: 'Could not refresh package', message: 'Refresh your service account to check whether activation completed before trying again.' });
+            notifications.show({ color: 'red', title: 'Could not refresh package', message: 'Refresh your service account to check activation before retrying.' });
         } finally {
             setActivating(null);
             setConfirmActivationId(null);
@@ -130,8 +130,7 @@ export function CurrentPackage() {
                 >
                     <Stack gap='sm'>
                         <Text size='sm'>
-                            Sign in to see your active package, the time left on
-                            it, and the PPPoE credentials for your network.
+                            View your package, remaining time, and PPPoE credentials.
                         </Text>
                         <Button size='xs' onClick={() => openLogin()}>
                             Sign in
@@ -297,8 +296,7 @@ export function CurrentPackage() {
                     <Stack gap={4}>
                         <Text fw={600}>No active package</Text>
                         <Text size='sm' c='dimmed'>
-                            Choose a package below to get this service line
-                            connected.
+                            Choose a package below to connect.
                         </Text>
                         <Text size='xs' c='dimmed'>
                             Last used:{' '}
@@ -314,8 +312,8 @@ export function CurrentPackage() {
                     <Stack gap='sm' mt='sm' aria-label='Scheduled packages'>
                         <Text fw={600}>Scheduled packages</Text>
                         <Text size='sm' c='dimmed'>
-                            These packages have not started. Activate one now to start its countdown immediately.
-                            Any current package keeps its existing expiry; other scheduled packages will follow without overlapping.
+                            Activate now to start the countdown. Your current package's expiry stays unchanged.
+                            Other scheduled packages follow without overlap.
                         </Text>
                         {selected.scheduledActivations.map((activation) => (
                             <Paper key={activation.activationId} withBorder p='sm' radius='md'>
@@ -329,7 +327,7 @@ export function CurrentPackage() {
                                     </Text>
                                     {confirmActivationId === activation.activationId ? (
                                         <Stack gap='xs'>
-                                            <Text size='sm'>Start this package now instead of waiting? Its full purchased duration starts now, even if your current package still has time left.</Text>
+                                            <Text size='sm'>Start the full package duration now, even if your current package has time left?</Text>
                                             <Group gap='xs'>
                                                 <Button size='xs' color='grape' loading={activating === activation.activationId} disabled={selected.status !== 'active' || !selected.availableOnPortal} onClick={() => void activateNow(activation.activationId)}>Confirm activation</Button>
                                                 <Button size='xs' variant='subtle' disabled={activating !== null} onClick={() => setConfirmActivationId(null)}>Cancel</Button>

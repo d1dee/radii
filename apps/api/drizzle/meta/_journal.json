@@ -113,6 +113,20 @@
       "when": 1797206688485,
       "tag": "0016_pppoe_expired_final_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797221756078,
+      "tag": "0017_pppoe_signup_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797228680811,
+      "tag": "0018_pppoe_signup_approval_identity",
+      "breakpoints": true
     }
   ]
 }

@@ -85,8 +85,7 @@ export function LoginCard() {
                             Sign in to your account
                         </Text>
                         <Text size='sm' c='dimmed'>
-                            Sign in and we will connect you to the network your
-                            service runs on.
+                            Manage your service accounts and packages.
                         </Text>
                     </Stack>
 

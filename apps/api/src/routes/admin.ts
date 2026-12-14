@@ -39,6 +39,7 @@ import {
     upsertUserAdminTag,
 } from '../lib/adminUsers';
 import { jsonError } from '../lib/error';
+import { listPendingPppoeSignups } from '../lib/pppoeSignups';
 import {
     createNasDevice,
     deleteNasDevice,
@@ -1113,12 +1114,16 @@ app.post('/users/:id/activations', requireAdmin, async (c) => {
 const provisionPppoeSchema = z.object({
     phoneNumber: zPhoneNumber,
     // The PPPoE instance (NAS device) the account belongs to. Required: the
-    // first dial bonds the user to this network and the portal shows this
-    // network's packages.
+    // pending signup approval or claim code adopts this account and network.
     nasDeviceId: z.uuid(),
     label: z.string().trim().max(80).optional(),
     name: z.string().trim().max(80).optional(),
     location: z.string().trim().max(120).optional(),
+});
+
+app.get('/pppoe-signups', requireAdmin, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json({ success: true, data: await listPendingPppoeSignups(c.get('adminSession').userId) });
 });
 
 app.post('/pppoe-accounts/provision', requireAdmin, async (c) => {

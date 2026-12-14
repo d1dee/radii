@@ -7,8 +7,10 @@ import {
     Collapse,
     CopyButton,
     Group,
+    Input,
     Modal,
     Paper,
+    PinInput,
     Select,
     Stack,
     Text,
@@ -30,18 +32,24 @@ import {
     AiOutlineUp,
 } from 'react-icons/ai';
 import { MdSettingsEthernet } from 'react-icons/md';
-import { deauthDevice, rotateClientPassword } from '../../lib/api.ts';
+import {
+    claimAccount,
+    deauthDevice,
+    rotateClientPassword,
+} from '../../lib/api.ts';
 import { useSession } from '../../lib/auth.ts';
 import { mutationLogger } from '../../lib/logging.ts';
-import { CurrentPackage } from '../Packages/CurrentPackage.tsx';
-import { ResourceLoader } from '../LoadingDialog.tsx';
 import {
     refreshPppoeAccounts,
     refreshPppoeQuota,
     selectPppoeAccount,
+    useNasScope,
     usePppoeAccounts,
 } from '../../lib/store.ts';
+import { ResourceLoader } from '../LoadingDialog.tsx';
+import { CurrentPackage } from '../Packages/CurrentPackage.tsx';
 import classes from './PppoeAccountCard.module.css';
+import { SignupRequestStatus } from './SignupRequestStatus';
 
 // Keep line status and package details visible; router setup expands on demand.
 export function PppoeAccountCard() {
@@ -52,12 +60,36 @@ export function PppoeAccountCard() {
         loading,
         selectedAccountId,
         error: accountsError,
+        signupRequests,
     } = usePppoeAccounts();
+    const { nasDeviceId } = useNasScope();
+    const hasCurrentAccount = clients.some(
+        (client) =>
+            client.nasDeviceId === nasDeviceId && client.status !== 'closed',
+    );
+    const awaitingApproval =
+        signupRequests?.some(
+            (request) =>
+                request.status === 'pending' &&
+                request.nasDeviceId === nasDeviceId,
+        ) &&
+        !hasCurrentAccount;
+    const [showClaim, setShowClaim] = useState(false);
     const [rotating, setRotating] = useState<string | null>(null);
     const [disconnecting, setDisconnecting] = useState<string | null>(null);
     const [expanded, setExpanded] = useState(false);
     const [chooserOpened, setChooserOpened] = useState(false);
+    const [claimCode, setClaimCode] = useState('');
+    const [claiming, setClaiming] = useState(false);
+    const [claimError, setClaimError] = useState<string | null>(null);
     const prompted = useRef(false);
+
+    // Approval or a network change ends the previous onboarding claim attempt.
+    useEffect(() => {
+        setShowClaim(false);
+        setClaimCode('');
+        setClaimError(null);
+    }, [nasDeviceId, hasCurrentAccount]);
 
     // First-visit chooser when the customer has multiple service accounts.
     useEffect(() => {
@@ -86,7 +118,7 @@ export function PppoeAccountCard() {
                     color: 'green',
                     title: 'Password rotated',
                     message:
-                        'Update your router with the new password — live sessions were disconnected.',
+                        'Sessions disconnected. Update your router with the new password.',
                 });
                 await refreshPppoeAccounts();
             } else {
@@ -150,6 +182,32 @@ export function PppoeAccountCard() {
         }
     };
 
+    async function submitClaim(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (claiming || !/^[A-Z0-9]{8}$/.test(claimCode)) return;
+        setClaiming(true);
+        setClaimError(null);
+        try {
+            const result = await claimAccount(claimCode);
+            if (!result.success || !result.data) {
+                setClaimError(
+                    result.success
+                        ? 'Could not claim the account.'
+                        : result.message,
+                );
+                return;
+            }
+            setClaimCode('');
+            await refreshPppoeAccounts();
+            selectPppoeAccount(result.data.accountId);
+            setShowClaim(false);
+        } catch {
+            setClaimError('Could not claim the account. Try again.');
+        } finally {
+            setClaiming(false);
+        }
+    }
+
     return (
         <Paper radius='lg' withBorder className={classes.card}>
             <Stack gap='md' p={{ base: 'md', sm: 'lg' }}>
@@ -203,14 +261,13 @@ export function PppoeAccountCard() {
                             </Stack>
                         </Alert>
                     ) : (
-                        <Alert
-                            color='red'
-                            variant='light'
-                            title='No active PPPoE package'
-                        >
-                            Buy a package below, then configure your router or
-                            phone router with the credentials shown here.
-                        </Alert>
+                        <SignupRequestStatus
+                            onUseClaim={
+                                awaitingApproval && !showClaim
+                                    ? () => setShowClaim(true)
+                                    : undefined
+                            }
+                        />
                     )
                 ) : (
                     <>
@@ -416,6 +473,91 @@ export function PppoeAccountCard() {
                         ) : null}
                     </>
                 )}
+                {clients.length > 0 && awaitingApproval ? (
+                    <SignupRequestStatus
+                        onUseClaim={
+                            !showClaim ? () => setShowClaim(true) : undefined
+                        }
+                    />
+                ) : null}
+                {!loading && !hasCurrentAccount && clients.length > 0 && !awaitingApproval ? (
+                    <Button
+                        variant='subtle'
+                        color='gray'
+                        onClick={() => setShowClaim((value) => !value)}
+                        aria-expanded={showClaim}
+                        aria-controls='pppoe-claim-form'
+                    >
+                        {showClaim
+                            ? 'Cancel adding account'
+                            : 'Add a service account'}
+                    </Button>
+                ) : null}
+                {!loading &&
+                !hasCurrentAccount &&
+                signupRequests !== null &&
+                (showClaim || (clients.length === 0 && !awaitingApproval)) ? (
+                    <form
+                        id='pppoe-claim-form'
+                        onSubmit={submitClaim}
+                        className={classes.claimForm}
+                    >
+                        <Stack gap='md'>
+                            <Box>
+                                <Text fw={600} size='sm'>
+                                    {awaitingApproval
+                                        ? 'Already have a claim code?'
+                                        : 'Add a service account'}
+                                </Text>
+                                <Text size='sm' c='dimmed' mt={4}>
+                                    Enter the eight-character code from your
+                                    network admin.
+                                </Text>
+                            </Box>
+                            <Input.Wrapper
+                                id='admin-claim-code'
+                                label='Admin claim code'
+                                error={claimError}
+                                classNames={{ label: classes.claimLabel }}
+                                required
+                            >
+                                <PinInput
+                                    id='admin-claim-code'
+                                    ariaLabel='Admin claim code'
+                                    autoFocus={showClaim}
+                                    length={8}
+                                    type='alphanumeric'
+                                    inputMode='text'
+                                    mask={false}
+                                    value={claimCode}
+                                    onChange={(value) => {
+                                        setClaimCode(value.toUpperCase());
+                                        setClaimError(null);
+                                    }}
+                                    error={Boolean(claimError)}
+                                    gap={4}
+                                    size='lg'
+                                    classNames={{
+                                        root: classes.claimCode,
+                                        pinInput: classes.claimCell,
+                                        input: classes.claimCharacter,
+                                    }}
+                                    getInputProps={(index) => ({
+                                        'aria-label': `Claim code character ${index + 1}`,
+                                    })}
+                                />
+                            </Input.Wrapper>
+                            <Button
+                                type='submit'
+                                loading={claiming}
+                                disabled={!/^[A-Z0-9]{8}$/.test(claimCode)}
+                                className={classes.claimSubmit}
+                            >
+                                Claim service account
+                            </Button>
+                        </Stack>
+                    </form>
+                ) : null}
             </Stack>
 
             <Modal
@@ -428,8 +570,8 @@ export function PppoeAccountCard() {
             >
                 <Stack gap='md'>
                     <Text size='sm' c='dimmed'>
-                        Packages, credentials, and session details will follow
-                        this selection. You can switch lines at any time.
+                        View packages, credentials, and sessions for this line.
+                        Switch anytime.
                     </Text>
                     {clients.map((client) => (
                         <UnstyledButton
@@ -578,7 +720,7 @@ export function CredentialsCard({
 
             <TextInput
                 label='PPPoE username'
-                description='Use this username to identify your service line.'
+                description='Identifies your service line.'
                 inputWrapperOrder={['label', 'input', 'description', 'error']}
                 classNames={{ input: classes.credentialInput }}
                 size='md'

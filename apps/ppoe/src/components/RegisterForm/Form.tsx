@@ -1,6 +1,7 @@
-import { Button, Input, PinInput, Stack, Text, TextInput } from '@mantine/core';
+import { Button, Input, PinInput, Stack, Text } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { schemaResolver, useForm } from '@mantine/form';
-import { hasFieldErrors, loginSchema, signUpSchema } from '@radii/shared';
+import { hasFieldErrors, loginSchema, pppoeSignUpSchema } from '@radii/shared';
 import { PhoneNumberInput } from '@radii/ui';
 import { useContext, useState } from 'react';
 import { ModalActionsContext } from '../../App.tsx';
@@ -12,7 +13,6 @@ type FormValues = {
     phoneNumber: string;
     pin: string;
     verifyPin: string;
-    claimCode: string;
 };
 
 export function RegisterForm({
@@ -36,10 +36,9 @@ export function RegisterForm({
             phoneNumber: '',
             pin: '',
             verifyPin: '',
-            claimCode: '',
         },
         validate: schemaResolver(
-            mode === 'register' ? signUpSchema : loginSchema,
+            mode === 'register' ? pppoeSignUpSchema : loginSchema,
             { sync: true },
         ),
     });
@@ -76,6 +75,16 @@ export function RegisterForm({
             // The backend set the session cookie; refresh the client-side
             // session so `useSession` (and the /me loader) react to it.
             await refetch();
+            if (mode === 'register') {
+                notifications.show({
+                    color: 'blue',
+                    title: 'Registration submitted',
+                    message: 'Enter a claim code from your admin under Service account to get started.',
+                });
+                localStorage.removeItem('packageId');
+                onClose();
+                return;
+            }
             onClose();
 
             if (packageId && packageId !== 'null') {
@@ -155,21 +164,9 @@ export function RegisterForm({
                                 })}
                             />
                         </Input.Wrapper>
-                        <TextInput
-                            label='Admin claim code'
-                            description='Optional. Enter the code supplied with pre-provisioned PPPoE credentials.'
-                            placeholder='8-character code'
-                            maxLength={8}
-                            value={form.values.claimCode}
-                            onChange={(event) =>
-                                form.setFieldValue(
-                                    'claimCode',
-                                    event.currentTarget.value.toUpperCase(),
-                                )
-                            }
-                            error={form.errors.claimCode}
-                            autoComplete='one-time-code'
-                        />
+                        <Text size='sm' c='dimmed'>
+                            You'll need a claim code from your admin to activate service.
+                        </Text>
                     </>
                 ) : null}
 

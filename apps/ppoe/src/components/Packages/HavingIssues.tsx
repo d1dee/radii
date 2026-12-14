@@ -71,7 +71,7 @@ export function HavingIssues({ adminContacts }: Props) {
             setMessage({
                 success: false,
                 message:
-                    'Enter the M-Pesa receipt number (e.g. NEF61H8J60), or paste the whole M-Pesa message.',
+                    'Enter your M-Pesa receipt number or paste the payment message.',
             });
             return;
         }
@@ -86,7 +86,7 @@ export function HavingIssues({ adminContacts }: Props) {
         checkingRef.current = true;
         setChecking(true);
         setActivationDetails(null);
-        setMessage({ message: 'Checking your payment and package activation...' });
+        setMessage({ message: 'Checking payment and activation...' });
 
         // Initiate verification once, then read the stored callback and activation result.
         const pollOnce = async (initiate = false): Promise<boolean> => {
@@ -124,7 +124,7 @@ export function HavingIssues({ adminContacts }: Props) {
                         (claimOutcome === 'activation_pending' || !details))
                 ) {
                     setMessage({
-                        message: detail || 'Finishing payment verification and package activation...',
+                        message: detail || 'Verifying payment and activating package...',
                     });
                     return true;
                 }
@@ -178,7 +178,7 @@ export function HavingIssues({ adminContacts }: Props) {
                     setChecking(false);
                     setMessage({
                         message:
-                            'Payment verification or package activation is taking longer than usual. Check again shortly or contact the admin.',
+                            'Payment or activation is delayed. Check again shortly or contact the admin.',
                     });
                 } else {
                     timerRef.current = setTimeout(poll, 5_000);
@@ -211,7 +211,7 @@ export function HavingIssues({ adminContacts }: Props) {
                         <form onSubmit={form.onSubmit(verifyTransaction)}>
                             <Stack gap='xs'>
                                 <TextInput
-                                    placeholder='Enter transaction ID or paste your M-pesa message here'
+                                    placeholder='Receipt number or M-Pesa message'
                                     name='transactionCode'
                                     label='M-Pesa receipt or payment message'
                                     disabled={checking}
@@ -271,7 +271,7 @@ export function HavingIssues({ adminContacts }: Props) {
                                         >
                                             {activationDetails.active
                                                 ? 'Package is active.'
-                                                : 'This activation is no longer active. Claiming the receipt does not renew it.'}
+                                                : 'No longer active. Claiming this receipt does not renew it.'}
                                         </Text>
                                     </Stack>
                                 ) : null}

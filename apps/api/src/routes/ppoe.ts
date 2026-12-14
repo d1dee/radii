@@ -9,6 +9,7 @@
 import {
     defaultAdminSettings,
     paymentTransactionCodeSchema,
+    pppoeClaimCodeSchema,
     zPhoneNumber,
     type PppoePurchaseActivation,
 } from '@radii/shared';
@@ -21,6 +22,7 @@ import {
     nasDevice,
     packagePayments,
     packages,
+    pppoeSignupRequests,
     user,
 } from '../db/schema';
 import { env } from '../env';
@@ -30,10 +32,11 @@ import {
     forgotPinPhoneOtp,
     loginPhonePin,
     logoutPhonePin,
-    registerPhonePin,
+    registerPppoePhonePin,
     resetPinPhoneOtp,
 } from '../lib/authHelpers';
 import { jsonError } from '../lib/error';
+import { requestPppoeProvisioning } from '../lib/pppoeSignups';
 import {
     createPayment,
     getOrderPackageForNas,
@@ -43,7 +46,7 @@ import {
 } from '../lib/packages';
 import { paymentService } from '../lib/payments';
 import {
-    ensurePppoeServiceAccount,
+    claimPppoeAccount,
     getPppoeAccountOwnedByCustomer,
 } from '../lib/pppoeAccounts';
 import { radiusClient } from '../lib/radius';
@@ -83,7 +86,40 @@ app.get('/packages', async (c) => {
 
 // --- Authentication (phone + PIN) -------------------------------------------
 
-app.post('/register', registerPhonePin);
+app.post('/register', registerPppoePhonePin);
+
+app.post('/signup-request', requireAuth, async (c) => {
+    const parsed = z.object({ nasDeviceId: z.uuid().nullish() }).safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) return jsonError(c, 400, 'Open a valid portal link supplied by your admin');
+    if (parsed.data.nasDeviceId && !(await getAdminIdForNasDevice(parsed.data.nasDeviceId))) {
+        return jsonError(c, 400, 'Unknown NAS device');
+    }
+    const currentUser = c.get('user')!;
+    if (!currentUser.username || !zPhoneNumber.safeParse(currentUser.username).success) {
+        return jsonError(c, 400, 'A registered phone number is required');
+    }
+    return c.json({ success: true, data: await requestPppoeProvisioning(currentUser.id, parsed.data.nasDeviceId) });
+});
+
+app.get('/signup-requests', requireAuth, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const requests = await db.select({ status: pppoeSignupRequests.status, nasDeviceId: pppoeSignupRequests.nasDeviceId, nasName: nasDevice.name })
+        .from(pppoeSignupRequests).leftJoin(nasDevice, eq(nasDevice.id, pppoeSignupRequests.nasDeviceId))
+        .where(eq(pppoeSignupRequests.customerUserId, c.get('user')!.id));
+    return c.json({ success: true, data: requests });
+});
+
+// The code determines the account and NAS; a portal's ?nas is not adoption.
+app.post('/claim', requireAuth, async (c) => {
+    const parsed = z.object({ claimCode: pppoeClaimCodeSchema })
+        .safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) return jsonError(c, 400, 'Enter the 8-character claim code from your admin');
+    const currentUser = c.get('user')!;
+    if (!currentUser.username) return jsonError(c, 400, 'A registered phone number is required');
+    const account = await claimPppoeAccount(currentUser.id, currentUser.username, parsed.data.claimCode);
+    if (!account) return jsonError(c, 400, 'Claim code does not match your phone number, or was already used or replaced');
+    return c.json({ success: true, data: { accountId: account.id } });
+});
 
 app.post('/login', loginPhonePin);
 
@@ -435,11 +471,9 @@ const orderSchema = z.object({
     packageId: z.uuid(),
     expectedAmount: z.number().finite().nonnegative().optional(),
     phoneNumber: zPhoneNumber.optional(),
-    // The NAS this portal instance is scoped to (captured from ?nas= in the
-    // portal URL). Used for tenant attribution of the purchase; when absent
-    // the package's NAS links resolve it.
+    // Purchase scope must exactly match the explicitly adopted service account.
     nas: z.uuid().nullable(),
-    serviceAccountId: z.uuid().nullable().optional(),
+    serviceAccountId: z.uuid(),
 });
 
 app.post('/order', requireAuth, async (c) => {
@@ -471,23 +505,17 @@ app.post('/order', requireAuth, async (c) => {
     if (!phoneNumber) {
         return jsonError(c, 400, 'Invalid order payload');
     }
-    const account = parsed.data.serviceAccountId
-        ? await getPppoeAccountOwnedByCustomer(
-              parsed.data.serviceAccountId,
-              currentUser!.id,
-          )
-        : await ensurePppoeServiceAccount(
-              currentUser!.id,
-              tenantAdminId,
-              nasDeviceId,
-          );
+    const account = await getPppoeAccountOwnedByCustomer(
+        parsed.data.serviceAccountId,
+        currentUser!.id,
+    );
     if (
         !account ||
         account.tenantAdminId !== tenantAdminId ||
         account.status !== 'active' ||
         // The purchase must land on the account's bound NAS; a mismatch means
         // the portal selected an account from another network.
-        (account.nasDeviceId !== null && account.nasDeviceId !== nasDeviceId)
+        account.nasDeviceId !== nasDeviceId
     ) {
         return jsonError(c, 404, 'Unknown PPPoE account');
     }

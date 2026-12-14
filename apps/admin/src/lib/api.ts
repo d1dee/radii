@@ -1127,6 +1127,18 @@ export type ProvisionedPppoeAccount = {
     linked: boolean;
 };
 
+export type PendingPppoeSignup = {
+    id: string;
+    phoneNumber: string;
+    nasDeviceId: string;
+    nasName: string;
+    createdAt: string;
+};
+
+export function getPendingPppoeSignups() {
+    return request<PendingPppoeSignup[]>('/admin/pppoe-signups');
+}
+
 export function provisionPppoeAccount(body: {
     phoneNumber: string;
     nasDeviceId: string;

@@ -8,6 +8,7 @@ export * from './collections';
 export * from './commissions';
 export * from './affiliate-portal';
 export * from './pppoe-accounts';
+export * from './pppoe-signups';
 export * from './radius';
 export * from './user-tags';
 export * from './package-audiences';
