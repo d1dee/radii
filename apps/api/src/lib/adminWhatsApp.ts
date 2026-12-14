@@ -307,9 +307,9 @@ export function startWhatsAppOutboxWorker() {
                         authorizeDelivery: async () => {
                             if (stopped || wahaConfigIdentity(await configuredSession(row.adminId)) !== job.configIdentity)
                                 throw new WahaError('WAHA_NOT_READY', 409, 'WhatsApp configuration changed or worker stopped before sending.');
+                            await authorize();
                             if (job.reminder && !await isPppoeReminderCurrent(db, row.adminId, job))
                                 throw new WahaError('WAHA_NOT_READY', 409, 'Subscription reminder is no longer applicable.');
-                            await authorize();
                         },
                     });
                     return client.deliverMessage(row.adminId, job.phone, job.text);

@@ -125,10 +125,9 @@ type CategoryFormValues = Omit<
         };
         pppoeExpiredReminderSchedule: Omit<
             AdminSettings['messaging']['pppoeExpiredReminderSchedule'],
-            'delayHours' | 'elapsedPercentage'
+            'delayHours'
         > & {
-            delayDays: number | string;
-            elapsedPercentage: number | string;
+            delayHours: number | string;
         };
     };
 };
@@ -175,13 +174,7 @@ function settingsFormValues(settings: AdminSettings): CategoryFormValues {
                         .leadTimeHours / 24,
             },
             pppoeExpiredReminderSchedule: {
-                enabled: settings.messaging.pppoeExpiredReminderSchedule.enabled,
-                timingMode:
-                    settings.messaging.pppoeExpiredReminderSchedule.timingMode,
-                elapsedPercentage:
-                    settings.messaging.pppoeExpiredReminderSchedule.elapsedPercentage,
-                delayDays:
-                    settings.messaging.pppoeExpiredReminderSchedule.delayHours / 24,
+                ...settings.messaging.pppoeExpiredReminderSchedule,
             },
         },
     };
@@ -230,16 +223,7 @@ function categorySettings(values: CategoryFormValues, category: CategoryId) {
                     pppoeExpiredReminderTemplate:
                         values.messaging.pppoeExpiredReminderTemplate,
                     pppoeExpiredReminderSchedule: {
-                        enabled:
-                            values.messaging.pppoeExpiredReminderSchedule.enabled,
-                        timingMode:
-                            values.messaging.pppoeExpiredReminderSchedule.timingMode,
-                        elapsedPercentage:
-                            values.messaging.pppoeExpiredReminderSchedule.elapsedPercentage,
-                        delayHours:
-                            typeof values.messaging.pppoeExpiredReminderSchedule.delayDays === 'number'
-                                ? values.messaging.pppoeExpiredReminderSchedule.delayDays * 24
-                                : values.messaging.pppoeExpiredReminderSchedule.delayDays,
+                        ...values.messaging.pppoeExpiredReminderSchedule,
                     },
                     pppoeExpiryReminderTemplate:
                         values.messaging.pppoeExpiryReminderTemplate,
@@ -1312,17 +1296,15 @@ function PppoeReminderSection({ expired = false }: { expired?: boolean }) {
     const templatePath = expired
         ? 'messaging.pppoeExpiredReminderTemplate'
         : 'messaging.pppoeExpiryReminderTemplate';
-    const percentageField = expired ? 'elapsedPercentage' : 'remainingPercentage';
-    const daysField = expired ? 'delayDays' : 'leadTimeDays';
-    const schedule = expired
-        ? {
-              ...form.values.messaging.pppoeExpiredReminderSchedule,
-              remainingPercentage:
-                  form.values.messaging.pppoeExpiredReminderSchedule.elapsedPercentage,
-              leadTimeDays:
-                  form.values.messaging.pppoeExpiredReminderSchedule.delayDays,
-          }
-        : form.values.messaging.pppoeExpiryReminderSchedule;
+    const schedule = form.values.messaging.pppoeExpiryReminderSchedule;
+    const expiredSchedule = form.values.messaging.pppoeExpiredReminderSchedule;
+    const timingUnit = expired ? expiredSchedule.timingMode : schedule.timingMode;
+    const percentage = !expired && timingUnit === 'percentage';
+    const timingValue = expired
+        ? timingUnit === 'days' && typeof expiredSchedule.delayHours === 'number'
+            ? expiredSchedule.delayHours / 24
+            : expiredSchedule.delayHours
+        : percentage ? schedule.remainingPercentage : schedule.leadTimeDays;
     const template = expired
         ? form.values.messaging.pppoeExpiredReminderTemplate
         : form.values.messaging.pppoeExpiryReminderTemplate;
@@ -1338,8 +1320,10 @@ function PppoeReminderSection({ expired = false }: { expired?: boolean }) {
             `${schedulePath}.${expired ? 'delayHours' : 'leadTimeHours'}`
         ];
     const scheduleError = leadTimeError
-        ? 'Enter up to 30 days in whole-hour increments (for example, 0.5 days = 12 hours).'
-        : form.errors[`${schedulePath}.${percentageField}`];
+        ? expired
+            ? 'Enter a final reminder delay of 1-720 hours or up to 30 days in whole-hour increments.'
+            : 'Enter up to 30 days in whole-hour increments (for example, 0.5 days = 12 hours).'
+        : form.errors[`${schedulePath}.remainingPercentage`];
     const parsedTemplate =
         pppoeExpiryReminderTemplateSchema.safeParse(template);
 
@@ -1348,14 +1332,14 @@ function PppoeReminderSection({ expired = false }: { expired?: boolean }) {
             <SectionHeader
                 title={expired ? 'Expired PPPoE Reminders' : 'PPPoE Expiry Reminders'}
                 description={expired
-                    ? 'Schedule a WhatsApp renewal reminder after expiry and customize the customer message.'
+                    ? 'Send an immediate expiry notice and one final WhatsApp reminder.'
                     : 'Schedule automatic WhatsApp reminders and customize the customer message.'}
             />
             <Stack gap='md'>
                 <Switch
                     label={expired ? 'Enable expired-account reminders' : 'Enable expiry reminders'}
                     description={expired
-                        ? 'Queue one reminder per latest expired subscription cycle, including accounts already expired when enabled. Renewed, suspended and closed accounts are excluded.'
+                        ? 'Automatically notify expired PPPoE accounts, with one final reminder.'
                         : 'Automatically queue reminders for your active, expiring PPPoE subscriptions.'}
                     {...form.getInputProps(
                         `${schedulePath}.enabled`,
@@ -1363,34 +1347,33 @@ function PppoeReminderSection({ expired = false }: { expired?: boolean }) {
                     )}
                 />
                 <NumberInput
-                    label={expired ? 'Expired reminder timing' : 'Reminder timing'}
+                    label={expired ? 'Send final reminder after' : 'Reminder timing'}
                     description={
-                        schedule.timingMode === 'percentage'
-                            ? expired
-                                ? 'Remind after 1-99% of the saved activation-to-expiry period has elapsed since expiry. For example, 10% of 30 days is 3 days after expiry.'
-                                : 'Remind when 1-99% of the saved activation-to-expiry period remains. For example, 10% of 30 days is 3 days before expiry.'
-                            : expired
-                                ? 'Days after expiry, up to 30 days, in whole-hour increments. For example, 0.5 days is 12 hours.'
-                                : 'Days before expiry, up to 30 days, in whole-hour increments. For example, 0.5 days is 12 hours.'
+                        expired
+                            ? 'Time after the initial notice to send the final reminder, from 1 hour to 30 days.'
+                            : percentage
+                              ? 'Remind when 1-99% of the saved activation-to-expiry period remains. For example, 10% of 30 days is 3 days before expiry.'
+                              : 'Days before expiry, up to 30 days, in whole-hour increments. For example, 0.5 days is 12 hours.'
                     }
-                    value={
-                        schedule.timingMode === 'percentage'
-                            ? schedule.remainingPercentage
-                            : schedule.leadTimeDays
-                    }
-                    onChange={(value) =>
+                    value={timingValue}
+                    onChange={(value) => {
+                        if (expired) {
+                            form.setFieldValue(
+                                `${schedulePath}.delayHours`,
+                                timingUnit === 'days' && typeof value === 'number' ? value * 24 : value,
+                            );
+                            return;
+                        }
                         form.setFieldValue(
-                            schedule.timingMode === 'percentage'
-                                ? `${schedulePath}.${percentageField}`
-                                : `${schedulePath}.${daysField}`,
+                            percentage
+                                ? `${schedulePath}.remainingPercentage`
+                                : `${schedulePath}.leadTimeDays`,
                             value,
-                        )
-                    }
-                    min={
-                        schedule.timingMode === 'percentage' ? 1 : 1 / 24
-                    }
-                    max={schedule.timingMode === 'percentage' ? 99 : 30}
-                    allowDecimal={schedule.timingMode !== 'percentage'}
+                        );
+                    }}
+                    min={percentage || (expired && timingUnit === 'hours') ? 1 : 1 / 24}
+                    max={expired && timingUnit === 'hours' ? 720 : percentage ? 99 : 30}
+                    allowDecimal={expired ? timingUnit === 'days' : !percentage}
                     allowNegative={false}
                     clampBehavior='none'
                     hideControls
@@ -1410,10 +1393,7 @@ function PppoeReminderSection({ expired = false }: { expired?: boolean }) {
                             withArrow
                             shadow='md'
                             onOptionSubmit={(value) => {
-                                if (
-                                    value === 'hours' ||
-                                    value === 'percentage'
-                                ) {
+                                if (value === 'hours' || (expired && value === 'days') || (!expired && value === 'percentage')) {
                                     form.setFieldValue(
                                         `${schedulePath}.timingMode`,
                                         value,
@@ -1444,9 +1424,7 @@ function PppoeReminderSection({ expired = false }: { expired?: boolean }) {
                                         wrap='nowrap'
                                     >
                                         <Text component='span' size='sm'>
-                                            {schedule.timingMode === 'percentage'
-                                                ? '%'
-                                                : 'days'}
+                                            {expired ? timingUnit : percentage ? '%' : 'days'}
                                         </Text>
                                         <Combobox.Chevron />
                                     </Group>
@@ -1454,19 +1432,20 @@ function PppoeReminderSection({ expired = false }: { expired?: boolean }) {
                             </Combobox.Target>
                             <Combobox.Dropdown>
                                 <Combobox.Options>
-                                    <Combobox.Option
-                                        value='percentage'
-                                        active={
-                                            schedule.timingMode === 'percentage'
-                                        }
-                                    >
-                                        %
-                                    </Combobox.Option>
+                                    {expired ? (
+                                        <Combobox.Option value='days' active={timingUnit === 'days'}>
+                                            days
+                                        </Combobox.Option>
+                                    ) : (
+                                        <Combobox.Option value='percentage' active={percentage}>
+                                            %
+                                        </Combobox.Option>
+                                    )}
                                     <Combobox.Option
                                         value='hours'
-                                        active={schedule.timingMode === 'hours'}
+                                        active={timingUnit === 'hours'}
                                     >
-                                        days
+                                        {expired ? 'hours' : 'days'}
                                     </Combobox.Option>
                                 </Combobox.Options>
                             </Combobox.Dropdown>

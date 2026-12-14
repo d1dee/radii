@@ -257,13 +257,12 @@ export const pppoeExpiryReminderScheduleSchema = z.object({
 
 export const pppoeExpiredReminderScheduleSchema = z.object({
     enabled: z.boolean().default(false),
-    timingMode: z.enum(['hours', 'percentage']).default('hours'),
+    // Legacy percentage schedules retain their saved hours, not the old percentage.
+    timingMode: z.enum(['hours', 'days', 'percentage']).default('days')
+        .transform((mode) => mode === 'percentage' ? 'hours' as const : mode),
     delayHours: z.number().int('Enter a whole number of hours.')
-        .min(1, 'Enter at least 1 hour after expiry.')
-        .max(720, 'Enter no more than 720 hours (30 days) after expiry.').default(24),
-    elapsedPercentage: z.number().int('Enter a whole percentage.')
-        .min(1, 'Enter at least 1% elapsed time.')
-        .max(99, 'Enter no more than 99% elapsed time.').default(10),
+        .min(1, 'Enter at least 1 hour before the final reminder.')
+        .max(720, 'Enter no more than 720 hours (30 days) before the final reminder.').default(24),
 });
 
 export const adminMessagingSettingsSchema = z.object({

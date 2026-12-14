@@ -27,4 +27,5 @@ export const whatsappMessageHistory = pgTable('whatsapp_message_history', {
 }, (table) => [
     primaryKey({ columns: [table.adminId, table.id] }),
     index('whatsapp_message_history_admin_created_id_idx').on(table.adminId, table.createdAt.desc(), table.id.desc()),
+    index('whatsapp_message_history_admin_batch_idx').on(table.adminId, table.batchId),
 ]);
