@@ -77,18 +77,33 @@ export default function App() {
         | 'forgot-password'
         | 'reset-password'
         | undefined;
+    const sessionMissing =
+        !session && (!sessionError || sessionError.status === 401);
     useEffect(() => {
-        if (!isPending && !session && !sessionError && !authMode) {
+        if (!isPending && sessionMissing && !authMode) {
             window.location.replace('/login');
         }
-    }, [isPending, session, sessionError, authMode]);
+    }, [isPending, sessionMissing, authMode]);
     useEffect(() => {
-        if (!sessionError || isPending || isRefetching || authMode) return;
+        if (
+            !sessionError ||
+            sessionMissing ||
+            isPending ||
+            isRefetching ||
+            authMode
+        ) return;
         const timeout = window.setTimeout(() => {
             void refetchSession();
         }, 5000);
         return () => window.clearTimeout(timeout);
-    }, [sessionError, isPending, isRefetching, authMode, refetchSession]);
+    }, [
+        sessionError,
+        sessionMissing,
+        isPending,
+        isRefetching,
+        authMode,
+        refetchSession,
+    ]);
     async function logout() {
         setLoggingOut(true);
         setLogoutError('');
@@ -129,12 +144,7 @@ export default function App() {
                     {logoutError}
                 </Alert>
             )}
-            {isPending ? (
-                <Stack align='center' py='xl'>
-                    <Loader aria-label='Checking affiliate session' />
-                    <Text>Checking your affiliate session...</Text>
-                </Stack>
-            ) : authMode ? (
+            {authMode ? (
                 <AuthPage
                     key={authMode}
                     mode={authMode}
@@ -146,6 +156,13 @@ export default function App() {
                         ''
                     }
                 />
+            ) : isPending ? (
+                <Stack align='center' py='xl'>
+                    <Loader aria-label='Checking affiliate session' />
+                    <Text>Checking your affiliate session...</Text>
+                </Stack>
+            ) : sessionMissing ? (
+                <Loader aria-label='Redirecting to sign in' />
             ) : sessionError ? (
                 <section
                     className='portal-access-stage'
