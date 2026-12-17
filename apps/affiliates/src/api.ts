@@ -1,5 +1,9 @@
 import { hasFieldErrors } from '@radii/shared';
 
+const apiOrigin = import.meta.env.PROD
+    ? (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+    : '';
+
 export class PortalError extends Error {
     status: number;
     fieldErrors?: Record<string, string>;
@@ -17,9 +21,9 @@ export async function request<T>(
 ): Promise<T> {
     let response: Response;
     try {
-        response = await fetch(`/api/affiliates${path}`, {
+        response = await fetch(`${apiOrigin}/api/affiliates${path}`, {
             method: body === undefined ? 'GET' : 'POST',
-            credentials: 'same-origin',
+            credentials: 'include',
             cache: 'no-store',
             signal,
             headers:

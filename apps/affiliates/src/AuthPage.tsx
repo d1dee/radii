@@ -291,9 +291,11 @@ export function AuthPage({
                     </Stack>
                 </form>
                 <Group justify='space-between' gap='xs'>
-                    <Anchor size='sm' href='/login'>
-                        Sign in
-                    </Anchor>
+                    {mode !== 'login' && (
+                        <Anchor size='sm' href='/login'>
+                            Sign in
+                        </Anchor>
+                    )}
                     {mode === 'login' && (
                         <Anchor size='sm' href='/register'>
                             Create account

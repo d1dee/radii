@@ -12,6 +12,7 @@
         "test:unit": "bun test ./financial.regression.ts"
     },
     "dependencies": {
+        "@logtape/logtape": "^2.3.6",
         "@mantine/core": "^9.6.0",
         "@mantine/hooks": "^9.6.0",
         "@radii/shared": "workspace:*",

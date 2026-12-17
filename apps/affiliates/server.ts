@@ -1,5 +1,25 @@
+import { configureSync, getConsoleSink, getLogger } from '@logtape/logtape';
 import { resolve, sep } from 'node:path';
 
+configureSync({
+    sinks: { console: getConsoleSink() },
+    loggers: [
+        {
+            category: ['radii', 'affiliates', 'server'],
+            lowestLevel: 'info',
+            sinks: ['console'],
+        },
+        {
+            category: ['logtape', 'meta'],
+            lowestLevel: 'warning',
+            sinks: ['console'],
+        },
+    ],
+});
+
+const logger = getLogger(['radii', 'affiliates', 'server']);
+const IMMUTABLE_ASSET_CACHE = 'public, max-age=31536000, immutable';
+const REVALIDATE_CACHE = 'no-cache';
 const address = Bun.env.SERVER_ADDRESS;
 const publicUrl = Bun.env.SERVER_PUBLIC_URL;
 const port = Number(Bun.env.SERVER_PORT);
@@ -29,7 +49,7 @@ const headers = {
     'Content-Security-Policy':
         "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
 };
-Bun.serve({
+const server = Bun.serve({
     hostname: address,
     port,
     async fetch(req) {
@@ -51,13 +71,20 @@ Bun.serve({
                 },
             });
         }
+        if (url.pathname === '/api' || url.pathname.startsWith('/api/'))
+            return Response.json(
+                {
+                    success: false,
+                    type: 'INTERNAL_ERROR',
+                    message: 'API routing is not configured. Route /api requests to the API service on port 8080.',
+                },
+                {
+                    status: 502,
+                    headers: { ...headers, 'Cache-Control': 'no-store' },
+                },
+            );
         if (!['GET', 'HEAD'].includes(req.method))
             return new Response('Method not allowed', { status: 405, headers });
-        if (url.pathname === '/api' || url.pathname.startsWith('/api/'))
-            return new Response(
-                'Configure the trusted reverse proxy to route /api to the Radii API.',
-                { status: 502, headers },
-            );
         let pathname: string;
         try {
             pathname = decodeURIComponent(url.pathname);
@@ -74,7 +101,13 @@ Bun.serve({
             !(await file.stat()).isDirectory()
         )
             return new Response(req.method === 'HEAD' ? null : file, {
-                headers: { ...headers, 'Content-Type': file.type },
+                headers: {
+                    ...headers,
+                    'Content-Type': file.type,
+                    'Cache-Control': url.pathname.startsWith('/assets/')
+                        ? IMMUTABLE_ASSET_CACHE
+                        : REVALIDATE_CACHE,
+                },
             });
         if (/\.[^/]+$/.test(pathname))
             return new Response('Not found', { status: 404, headers });
@@ -86,9 +119,11 @@ Bun.serve({
                 headers: {
                     ...headers,
                     'Content-Type': 'text/html; charset=utf-8',
-                    'Cache-Control': 'no-store',
+                    'Cache-Control': REVALIDATE_CACHE,
                 },
             },
         );
     },
 });
+
+logger.info('Affiliates server started', { url: server.url.toString() });
